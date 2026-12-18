@@ -1,52 +1,52 @@
-# ZTE ZXHN E2631 · OpenWrt
+# OpenWrt for the ZTE ZXHN F680
 
-[English](README.en.md) · [固件下载](https://github.com/Zlion-Y/zte-e2631-openwrt/releases/tag/v1.9.1)
+[中文](README.en.md) · [Firmware download](https://github.com/Zlion-Y/zte-e2631-openwrt/releases/tag/v1.9.1)
 
-中兴巡天 AX3000（ZXHN E2631，ZX279128S）的 OpenWrt 移植。v1.9.1 是迁移预发布，候选镜像已在 FORESEE F35SQA001G 批次实测。刷机前请核对机型和 [SPI-NAND 批次](docs/known-issues.md#spi-nand-part-coverage)。
+An OpenWrt port for the ZTE ZXHN E2631 (ZX279128S). v1.9.1 is a migration pre-release. The candidate was tested on a unit with FORESEE F35SQA001G NAND. Check the model and [SPI-NAND variant](docs/known-issues.md#spi-nand-part-coverage) before flashing.
 
 > [!WARNING]
-> **刷机风险**：刷机可能导致设备无法启动、配置或数据丢失，并可能需要通过串口恢复。不同硬件和闪存批次的表现可能不同。
+> **Flashing risks.** Flashing may prevent the router from booting, erase settings or data, or require serial recovery. Behavior can vary by hardware and NAND variant.
 >
-> **免责声明**：本项目及固件按现状提供，不作任何保证。刷机及使用风险由操作者自行承担。
+> **Disclaimer.** The project and firmware are provided as is, without warranty. You flash and use the firmware at your own risk. See [LICENSE](LICENSE) for the limitation of liability.
 
-## 芯片与硬件状态
+## Hardware
 
-| 硬件 | 规格 |
+| Component | Specification |
 |---|---|
-| CPU | 中兴 ZX279128S，双核 Cortex-A9 @ 1 GHz |
-| 无线芯片 | MediaTek MT7916AN + MT7976DN，双频 Wi-Fi 6 |
+| CPU | ZTE ZX279128, dual-core Cortex-A9 at 1 GHz |
+| Wi-Fi chipset | MediaTek MT7615AN + MT7603DN, dual-band Wi-Fi 6 |
 | ROM | 128 MiB SPI-NAND |
-| RAM | 256 MiB DDR |
+| RAM | 128 MiB DDR2 |
 
-## 适配状态
+## Support status
 
-| 功能 | 状态 | 说明 |
+| Feature | Status | Details |
 |---|---|---|
-| 有线 IPv4 / IPv6 | ✅ 转发正常 | 1 个千兆 WAN 口、3 个千兆 LAN 口。IPv4 支持 PPE 硬件卸载，IPv6 由 CPU 转发。 |
-| 无线硬件加速 | ⚠️ 部分卸载 | 默认 2.4 GHz HE40、5 GHz HE80。PPE/IDM 加速符合条件的 IPv4 流量，5 GHz 路由转发实测约 880–890 Mbps。[无线实测](docs/wifi-accel.md) |
-| CPU 转发 | ✅ 可用 | IPv6 和无线 TCP 上传数据走 CPU。纯 CPU 转发仍可跑满千兆。 |
-| 双槽与扩展存储 | ✅ 已实测 | 两个 28 MiB 固件槽可切换。47 MiB `userdata` 完成初始化并启用 extroot 后，下次重启挂载为 UBIFS `/overlay`。 |
+| Wired IPv4 / IPv6 | ✅ Forwarding works | One Gigabit WAN and three Gigabit LAN ports. IPv4 supports PPE hardware offload. The CPU forwards IPv6. |
+| Wi-Fi hardware acceleration | ⚠️ Partial offload | Defaults to HE40 on 2.4 GHz and HE80 on 5 GHz. PPE/IDM accelerates eligible IPv4 traffic. The 5 GHz routed test reached about 880–890 Mbps. [Wireless test results](docs/wifi-accel.md) |
+| CPU forwarding | ✅ Available | The CPU handles IPv6 and Wi-Fi TCP upload payloads. Gigabit throughput with CPU forwarding alone is still unverified. |
+| Dual slots and extended storage | ✅ Tested | Two 28 MiB firmware slots. After initialization and extroot setup, the 47 MiB `userdata` partition mounts as UBIFS at `/overlay` on the next reboot. |
 
-## 刷入与回退
+## Installation and rollback
 
-1. 备份配置及扩展存储数据，准备好串口恢复手段。
-2. **v1.9.0 用户请停用该版本的在线更新和系统内升级。** 先用 Release 附带的 `e2631-nand-audit --scan` 检查两个固件槽。目标槽无坏块标记时，切回原厂，从 `supgrade` 上传新版 `.bin`。目标槽已报坏时，先排查槽位。
-3. 新装默认管理地址为 `192.168.50.1`。首次进入时设置管理密码和 Wi-Fi 密码。需要回原厂时，确认原厂槽完整后运行 `e2631-fwslot switch` 并重启。
+1. Back up your settings and files on extended storage. Have serial recovery available.
+2. **On v1.9.0, stop using its online updater and in-system upgrade.** Scan both firmware slots with the release's `e2631-nand-audit --scan`. If the target slot has no bad-block markers, boot the stock firmware and upload the new `.bin` through `supgrade`. If the target slot has markers, investigate it before flashing.
+3. A fresh installation uses `192.168.50.1`. Set management and Wi-Fi passwords on first login. To return to stock, verify that the stock slot is intact, run `e2631-fwslot switch`, and reboot.
 
-[版本说明](docs/relnotes-v1.9.1.md) · [坏块检测与恢复](docs/nand-marker-recovery.md)
+[Release notes](docs/relnotes-v1.9.1.md) · [Bad-block audit and recovery](docs/nand-marker-recovery.md)
 
-若启用条件满足，第二次启动仍无法读写挂载 `/overlay`，请按固件 BUG 报告。固件保留现有坏块标记，确认误标后再按块处理。
+If extroot is enabled and its prerequisites are met but `/overlay` still fails to mount read-write on the second boot, report a firmware bug. Existing bad-block markers are preserved. Verify suspected false markers before recovering individual blocks. USB is disabled.
 
-## 构建
+## Build
 
-在 Linux 或 WSL 中运行 `make bootstrap`、`make check`、`make build`。依赖和打包步骤见 [BUILD.md](BUILD.md)。第三方材料见 [NOTICE](NOTICE)。
+On Linux or WSL, run `make bootstrap`, `make check`, and `make build`. See [BUILD.md](BUILD.md) for dependencies and packaging, and [NOTICE](NOTICE) for third-party materials.
 
-## 致谢
+## Acknowledgements
 
-- [@xdqi](https://github.com/xdqi)（Sheldon Qi） — PPPoE 硬件转发、Wi-Fi 一致性 DMA 和 IDM 卸载。[PR #4](https://github.com/Zlion-Y/zte-e2631-openwrt/pull/4) · [PR #5](https://github.com/Zlion-Y/zte-e2631-openwrt/pull/5) · [PR #6](https://github.com/Zlion-Y/zte-e2631-openwrt/pull/6)
-- [@ghahramani](https://github.com/ghahramani) — H3600 移植与 Sanechips 构建基线。[OpenWrt PR #25469](https://github.com/openwrt/openwrt/pull/25469)
-- [@tigaotg](https://github.com/tigaotg) — Wi-Fi 启动、PL310 和 UBIFS extroot 的实机排查。[PR #1](https://github.com/Zlion-Y/zte-e2631-openwrt/pull/1)
-- [@zwzzrl](https://github.com/zwzzrl) — WAN 口选择、IPv6 转发和 PPE 排查。
-- [@zwthys-cyber](https://github.com/zwthys-cyber) — 升级校验与 CI。
-- [@cubingmucus998](https://github.com/cubingmucus998/zte-zx279128s-recon) 和 [@cnjn](https://github.com/cnjn) — 设备树、分区与同平台驱动研究。
-- OpenWrt、Linux 和 mt76 的上游维护者。
+- [@xdqi](https://github.com/xdqi) (Sheldon Qi) — PPPoE hardware forwarding, coherent DMA for Wi-Fi, and IDM offload. [PR #4](https://github.com/Zlion-Y/zte-e2631-openwrt/pull/4) · [PR #5](https://github.com/Zlion-Y/zte-e2631-openwrt/pull/5) · [PR #6](https://github.com/Zlion-Y/zte-e2631-openwrt/pull/6)
+- [@ghahramani](https://github.com/ghahramani) — H3600 port and the Sanechips build base. [OpenWrt PR #25469](https://github.com/openwrt/openwrt/pull/25469)
+- [@tigaotg](https://github.com/tigaotg) — on-device work on Wi-Fi startup, PL310, and UBIFS extroot. [PR #1](https://github.com/Zlion-Y/zte-e2631-openwrt/pull/1)
+- [@zwzzrl](https://github.com/zwzzrl) — WAN port selection, IPv6 forwarding, and PPE investigation.
+- [@zwthys-cyber](https://github.com/zwthys-cyber) — upgrade verification and CI.
+- [@cubingmucus998](https://github.com/cubingmucus998/zte-zx279128s-recon) and [@cnjn](https://github.com/cnjn) — device tree, partition layout, and related driver research.
+- The OpenWrt, Linux, and mt76 maintainers.
