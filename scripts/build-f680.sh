@@ -38,11 +38,13 @@ fi
 B="$E2631_TREE/bin/targets/sanechips/generic"
 IMAGE=$(find "$B" -maxdepth 1 -type f -iname '*f680*sysupgrade*.bin' -print -quit)
 [ -n "$IMAGE" ] || die "F680 sysupgrade image not found in $B"
-DTB=$(find "$E2631_TREE/build_dir" -maxdepth 6 -type f -name 'f680-carrier.dtb' -print -quit)
+DTB=$(find "$E2631_TREE/build_dir" -maxdepth 6 -type f \
+	\( -name 'f680-carrier.dtb' -o -name 'image-f680-carrier.dtb' \) \
+	-print -quit)
 [ -n "$DTB" ] || die "F680 DTB not found in $E2631_TREE/build_dir"
 
 cp "$IMAGE" "$OUTD/"
-cp "$DTB" "$OUTD/"
+cp "$DTB" "$OUTD/f680-carrier.dtb"
 say "image: $OUTD/$(basename "$IMAGE")"
 say "dtb:   $OUTD/f680-carrier.dtb"
 say "Build output only; the F680 image is not bootable or safe to flash."

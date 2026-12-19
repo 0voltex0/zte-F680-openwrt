@@ -24,7 +24,8 @@ test -n "$DTB" || { echo "no built board dtb found" >&2; exit 1; }
 cp "$DTB" "$OUTD/e2631.dtb"
 
 # Preserve the F680 DTB separately from the E2631 image payload.
-F680_DTB=$(find "$SRC/build_dir" -maxdepth 6 -name 'f680-carrier.dtb' | head -1)
+F680_DTB=$(find "$SRC/build_dir" -maxdepth 6 \
+	\( -name 'f680-carrier.dtb' -o -name 'image-f680-carrier.dtb' \) | head -1)
 test -n "$F680_DTB" || { echo "no built F680 test dtb found" >&2; exit 1; }
 cp "$F680_DTB" "$OUTD/f680-carrier.dtb"
 echo "F680 DTB: -> $OUTD/f680-carrier.dtb"
