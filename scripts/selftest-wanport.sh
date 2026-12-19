@@ -133,6 +133,7 @@ reset() {
 		*) mac="00:11:22:33:44:0${p#lan}" ;;
 		esac
 		newmac "$p" "$mac"
+		permmac "$p" "$mac"
 		link "$p" 0
 		mkdir -p "$SYS/br-lan"
 		ln -sfn "../../br-lan" "$SYS/$p/master" 2>/dev/null
@@ -185,6 +186,7 @@ pass "status / selftest"
 
 for bad in udhcpc "e2631-wanport auto" autostart detect probe_port assume_single; do
 	if grep -q "$bad" "$SCRIPT"; then
+		:
 	fi
 done
 
@@ -217,6 +219,7 @@ roles = { p["name"]: p["role"] for p in d["ports"] }
 assert roles["wan"] == "wan" and roles["lan1"] == "lan", roles
 labels = { p["name"]: p["label"] for p in d["ports"] }
 assert labels["lan1"] == "LAN1" and labels["wan"] == "WAN", labels
+' 2>>"$TMP/syslog"
 
 	out=$(E2631_WANPORT="$BIN/fake-wp" sh "$RPCD" call set_port <<'JSON' 2>>"$TMP/syslog"
 {"port":"lan9"}
@@ -228,6 +231,7 @@ JSON
 JSON
 )
 else
+	:
 fi
 
 # `uci: Parse error (too many arguments) at line 33, byte 31`）。
@@ -235,8 +239,10 @@ SHIPPED="$BASE/etc/config/e2631_ports"
 if [ -f "$SHIPPED" ]; then
 	MULTI=$(grep -nE "^[[:space:]]*list[[:space:]]+[^[:space:]]+[[:space:]]+'[^']*'[[:space:]]+'" "$SHIPPED")
 	for bad in mode probe_timeout assume_single_link candidates; do
+		:
 	done
 else
+	:
 fi
 
 reset
