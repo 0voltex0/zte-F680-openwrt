@@ -14,7 +14,7 @@ An OpenWrt port for the ZTE ZXHN E2631 (ZX279128S). v1.9.1 is a migration pre-re
 |---|---|
 | CPU | ZTE ZX279128, dual-core Cortex-A9 at 1 GHz |
 | Wi-Fi chipset | MediaTek MT7615AN + MT7603DN, dual-band Wi-Fi 6 |
-| ROM | 128 MiB SPI-NAND HYF1GQ4UDACAE |
+| ROM | 128 MiB SPI-NAND  HYF1GQ4UDACAE |
 | RAM | 128 MiB DDR2 |
 
 ## Support status
