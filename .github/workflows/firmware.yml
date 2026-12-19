@@ -57,12 +57,7 @@ jobs:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
-          E2631 实验固件，仅适用于已核实硬件兼容性的 ZXHN E2631。
 
-          通过本次源码检查、完整编译与产物校验；**尚未真机验证，不是稳定版**。
-          已知问题：Wi-Fi 冷启动可能挂死（有自愈重试）；部分 SPI-NAND 批次不支持；
-          首次进入应立即设置 root 密码（首启为开放设置网络）。
-          下载 `.bin` 前核对设备型号、闪存批次及恢复途径，再按 SHA256SUMS 校验。
           NOTES
           gh release create "$RELEASE_TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "E2631 experimental ${RELEASE_TAG}" --notes-file "$RUNNER_TEMP/release-notes.md"
       - name: Stage build logs for archiving

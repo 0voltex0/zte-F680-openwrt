@@ -9,8 +9,6 @@
 /*
  * WAN port: which wired port carries the uplink.
  *
- * The vendor calls this "WAN/LAN 自适应" and drives a switch-chip ioctl from
- * cspd (see docs/wanlan-adaptive-逆向记录-2026-10-27.md). This board has four
  * separate GMAC netdevs, so the same thing is pure userspace: rebind
  * network.wan.device to the chosen port and take that port out of br-lan.
  * /sbin/e2631-wanport does the work; this page only reads its state and asks

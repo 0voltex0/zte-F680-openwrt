@@ -1,6 +1,5 @@
 # OpenWrt for the ZTE ZXHN F680
 
-[中文](README.en.md) · [Firmware download](https://github.com/Zlion-Y/zte-e2631-openwrt/releases/tag/v1.9.1)
 
 An OpenWrt port for the ZTE ZXHN E2631 (ZX279128S). v1.9.1 is a migration pre-release. The candidate was tested on a unit with FORESEE F35SQA001G NAND. Check the model and [SPI-NAND variant](docs/known-issues.md#spi-nand-part-coverage) before flashing.
 

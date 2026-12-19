@@ -6,7 +6,6 @@
 #   e2631-preflight <package.bin> --offline   host/build use: package checks only
 #
 # Exit 0 with "PREFLIGHT OK <version> slot=<n> flash=<id>" means go. Any
-# failed check exits non-zero and prints 哪一项 / 期望值 / 实测值. Checks that
 # cannot run on this system print "SKIP <id>: reason" and do not count as
 # failures -- but a device run that skips a device-only check is still a
 # refusal, because "probably fine" is not a flash decision.

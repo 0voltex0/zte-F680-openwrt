@@ -9,7 +9,6 @@
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta http-equiv="expires" content="0">
 <link rel="shortcut icon" href="/img/favicon.ico">
-<title>中兴智能路由器</title>
 <link rel=stylesheet href=jquery/static/js/bootstrap/bootstrap.min.css>
 <style>#loginWrapper {display: none!important;}#mobile_chgpwd {display: none!important;}#ieVersionTip {text-align: center;font-weight: bold;padding: 50px 0;display: none;}</style>
 <script>
