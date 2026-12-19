@@ -99,9 +99,10 @@ awk -F= '
 mv "$E2631_TREE/.config.reseed" "$E2631_TREE/.config"
 ( cd "$E2631_TREE" && make defconfig >/dev/null 2>&1 )
 for want in CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-e2631= \
+	CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-f680= \
 	CONFIG_SOFT_FLOAT= CONFIG_PACKAGE_luci= CONFIG_PACKAGE_e2631-fwslot=; do
 	grep -q "^$want" "$E2631_TREE/.config" || die "seed check: $want missing after defconfig"
 done
-say "seed ok: E2631 device selected, soft-float on, LuCI and the slot tool in the image"
+say "seed ok: E2631 and experimental F680 profiles selected, soft-float on, LuCI and slot tool in the image"
 
-say "done. next: bash scripts/build.sh   (about 40 minutes on 2 cores, then it packs)"
+say "done. next: make build-f680   (build the experimental F680 image + DTB; about 40 minutes)"
