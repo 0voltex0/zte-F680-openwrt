@@ -109,7 +109,7 @@
 			interrupts = <0x0 0x14 0x4>;
 			dma-mask = <0xffffffff>;
 			clocks = <&topcrm 0x48>;
-			status = "disabled";
+			status = "okay";
 			#include "f680-mtd-partitions.dtsi"
 		};
 		topcrm: topcrm@94000000 {
