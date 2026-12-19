@@ -30,6 +30,8 @@ grep -q 'Makefile.e2631' "$E2631_TREE/target/linux/sanechips/image/Makefile" ||
 	die "the overlay is not applied to $E2631_TREE - run: bash scripts/bootstrap.sh"
 grep -q '^CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-e2631=y' "$E2631_TREE/.config" ||
 	die "the E2631 device is not selected in $E2631_TREE/.config - the seed did not land"
+grep -q '^CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-f680=y' "$E2631_TREE/.config" ||
+	die "the F680 profile is not selected in $E2631_TREE/.config - re-run scripts/bootstrap.sh"
 e2631_need_cmd make "run the build" || exit 1
 
 # ttyd 1.7.7 exits on startup with libwebsockets 5.1. Keep the backport in

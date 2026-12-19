@@ -23,6 +23,12 @@ DTB=$(find "$SRC/build_dir" -maxdepth 6 -name 'image-zx279128s-zte-zxhn-e2631.dt
 test -n "$DTB" || { echo "no built board dtb found" >&2; exit 1; }
 cp "$DTB" "$OUTD/e2631.dtb"
 
+# Preserve the F680 DTB separately from the E2631 image payload.
+F680_DTB=$(find "$SRC/build_dir" -maxdepth 6 -name 'f680-carrier.dtb' | head -1)
+test -n "$F680_DTB" || { echo "no built F680 test dtb found" >&2; exit 1; }
+cp "$F680_DTB" "$OUTD/f680-carrier.dtb"
+echo "F680 DTB: -> $OUTD/f680-carrier.dtb"
+
 # The kernel's merged .config. bin/targets carries no config-* in this tree and
 # the top-level .config hides the symbols only the target config file sets -
 # which is precisely what the boot-readiness screen needs to see.

@@ -90,6 +90,11 @@ g_dts() {
 		"$E2631_TREE/target/linux/sanechips/patches-6.18" \
 		"$E2631_TREE/target/linux/sanechips/dts" \
 		"$E2631_KIT/overlay/target/linux/sanechips/patches-6.18"
+	node "$E2631_KIT/tools/dts_lint.mjs" \
+		"$E2631_KIT/overlay/target/linux/sanechips/dts/f680-carrier.dts" \
+		"$E2631_TREE/target/linux/sanechips/patches-6.18" \
+		"$E2631_TREE/target/linux/sanechips/dts" \
+		"$E2631_KIT/overlay/target/linux/sanechips/patches-6.18"
 }
 
 g_upgrade() {
