@@ -61,15 +61,27 @@ define Device/zte_zxhn-e2631
 endef
 TARGET_DEVICES += zte_zxhn-e2631
 
-# Experimental F680 profile. Device/Default supplies a RAM-boot initramfs
-# image using uImage-ramboot; NAND remains disabled as in the vendor DTS, and
-# the partition map and vendor flashing format are not validated.
+# F680 has 128 MiB of RAM at 0x40000000. Keep its RAM-boot uImage and the
+# decompressed kernel at the target's normal address; 0x48008000 is outside RAM.
+define Build/uImage-f680-ramboot
+	$(if $(UIMAGE_TIME),SOURCE_DATE_EPOCH="$(UIMAGE_TIME)") \
+	mkimage -A $(LINUX_KARCH) -O linux -T kernel -C none \
+		-a 0x40008000 -e 0x40008000 \
+		-n '$(call toupper,$(LINUX_KARCH)) $(VERSION_DIST) Linux-$(LINUX_VERSION)' \
+		-d $@ $@.new
+	mv $@.new $@
+endef
+
+# Experimental F680 profile. Its RAM-boot initramfs uses the F680-specific
+# load address above; NAND remains disabled as in the vendor DTS, and the
+# partition map and vendor flashing format are not validated.
 define Device/zte_zxhn-f680
   $(Device/Default)
   DEVICE_VENDOR := ZTE
   DEVICE_MODEL := ZXHN F680 (experimental)
   DEVICE_DTS := f680-carrier
   DEVICE_DTS_DIR := $(TOPDIR)/target/linux/sanechips/dts
+  KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage-f680-ramboot
   # OpenWrt packages the mt7603e.ko driver as kmod-mt7603.
   DEVICE_PACKAGES := kmod-mt7615e kmod-mt7615-firmware kmod-mt7603
   IMAGES := sysupgrade.bin

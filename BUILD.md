@@ -22,6 +22,11 @@ for RAM-boot testing only. NAND operation, rootfs mounting, the vendor flashing
 format and runtime hardware support are not validated; **do not flash the
 sysupgrade image**.
 
+On the F680, the RAM-boot uImage is built for `0x40008000`, inside the verified
+`0x40000000`–`0x47ffffff` RAM range, and includes its matching DTB. For a
+non-writing RAM test, transfer it to `0x43000000` with TFTP, then run
+`bootm 0x43000000`. Do not use the sysupgrade image for this command.
+
 To run this build on GitHub Actions, open **Actions → Build experimental F680
 image → Run workflow**. The workflow retains the image, DTB, checksums and
 build log as an artifact; it does not publish a release or flash hardware.

@@ -17,6 +17,7 @@ grep -q 'Makefile.e2631' "$E2631_TREE/target/linux/sanechips/image/Makefile" ||
 grep -q '^CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-f680=y' "$E2631_TREE/.config" ||
 	die "F680 profile is not selected - re-run scripts/bootstrap.sh"
 command -v make >/dev/null 2>&1 || die "make is required"
+command -v node >/dev/null 2>&1 || die "node is required to verify the RAM-boot image"
 
 STAMP=$(date +%Y%m%d-%H%M%S)
 OUTD="$E2631_OUT/f680-build-$STAMP"
@@ -40,6 +41,8 @@ IMAGE=$(find "$B" -maxdepth 1 -type f -iname '*f680*sysupgrade*.bin' -print -qui
 [ -n "$IMAGE" ] || die "F680 sysupgrade image not found in $B"
 INITRAMFS=$(find "$B" -maxdepth 1 -type f -iname '*f680*initramfs*' -print -quit)
 [ -n "$INITRAMFS" ] || die "F680 initramfs image not found in $B"
+node "$E2631_KIT/host/verify_ramboot.mjs" "$INITRAMFS" ||
+	die "F680 RAM-boot image failed validation"
 DTB=$(find "$E2631_TREE/build_dir" -maxdepth 6 -type f \
 	\( -name 'f680-carrier.dtb' -o -name 'image-f680-carrier.dtb' \) \
 	-print -quit)
