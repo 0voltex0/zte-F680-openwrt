@@ -38,13 +38,17 @@ fi
 B="$E2631_TREE/bin/targets/sanechips/generic"
 IMAGE=$(find "$B" -maxdepth 1 -type f -iname '*f680*sysupgrade*.bin' -print -quit)
 [ -n "$IMAGE" ] || die "F680 sysupgrade image not found in $B"
+INITRAMFS=$(find "$B" -maxdepth 1 -type f -iname '*f680*initramfs*' -print -quit)
+[ -n "$INITRAMFS" ] || die "F680 initramfs image not found in $B"
 DTB=$(find "$E2631_TREE/build_dir" -maxdepth 6 -type f \
 	\( -name 'f680-carrier.dtb' -o -name 'image-f680-carrier.dtb' \) \
 	-print -quit)
 [ -n "$DTB" ] || die "F680 DTB not found in $E2631_TREE/build_dir"
 
 cp "$IMAGE" "$OUTD/"
+cp "$INITRAMFS" "$OUTD/"
 cp "$DTB" "$OUTD/f680-carrier.dtb"
 say "image: $OUTD/$(basename "$IMAGE")"
+say "RAM boot image: $OUTD/$(basename "$INITRAMFS")"
 say "dtb:   $OUTD/f680-carrier.dtb"
-say "Build output only; the F680 image is not bootable or safe to flash."
+say "The RAM boot image is experimental; hardware boot is untested. Do not flash the sysupgrade image."

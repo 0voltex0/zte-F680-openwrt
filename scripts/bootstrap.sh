@@ -105,4 +105,4 @@ for want in CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-e2631= \
 done
 say "seed ok: E2631 and experimental F680 profiles selected, soft-float on, LuCI and slot tool in the image"
 
-say "done. next: make build-f680   (build the experimental F680 image + DTB; about 40 minutes)"
+say "done. next: make build-f680   (build the experimental F680 images + DTB; about 40 minutes)"

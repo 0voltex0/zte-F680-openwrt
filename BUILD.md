@@ -15,12 +15,12 @@ base tree (pinned commit)  ->  apply.sh overlay  ->  make world  ->  collect
 ```
 
 The seed selects an experimental F680 profile alongside E2631. Run
-`make build-f680` to build its OpenWrt sysupgrade image and collect
-`f680-carrier.dtb` under `out/f680-build-*`; the profile includes the MT7615e
-and MT7603e Wi-Fi driver packages. It enables the NAND controller and includes
-the confirmed F680 partition map. This only proves the image and kernel compile;
-NAND operation, rootfs mounting, the vendor flashing format and runtime hardware
-support are not validated. The output is **experimental and must not be flashed**.
+`make build-f680` to build its OpenWrt sysupgrade and RAM-boot initramfs images,
+and collect them with `f680-carrier.dtb` under `out/f680-build-*`; the profile
+includes the MT7615e and MT7603e Wi-Fi driver packages. Use the initramfs image
+for RAM-boot testing only. NAND operation, rootfs mounting, the vendor flashing
+format and runtime hardware support are not validated; **do not flash the
+sysupgrade image**.
 
 To run this build on GitHub Actions, open **Actions → Build experimental F680
 image → Run workflow**. The workflow retains the image, DTB, checksums and

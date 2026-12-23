@@ -42,9 +42,13 @@ jobs:
             echo "LuCI feed: $(git -C "$E2631_TREE/feeds/luci" rev-parse HEAD)"
             echo "Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "Hardware tested: NO"
-            echo "WARNING: experimental, not bootable, do not flash"
+            echo "WARNING: experimental RAM boot image; hardware boot untested. Do not flash the sysupgrade image."
           } > "${output_dirs[0]}/SOURCE-INFO.txt"
-          (cd "${output_dirs[0]}" && sha256sum *.bin *.dtb SOURCE-INFO.txt > SHA256SUMS)
+          (
+            cd "${output_dirs[0]}"
+            find . -maxdepth 1 -type f ! -name 'world.log' ! -name 'SHA256SUMS' \
+              -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          )
       - name: Stage build logs
         if: always()
         run: |

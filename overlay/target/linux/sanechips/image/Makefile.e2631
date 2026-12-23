@@ -61,8 +61,8 @@ define Device/zte_zxhn-e2631
 endef
 TARGET_DEVICES += zte_zxhn-e2631
 
-# Experimental F680 compile profile. Its sysupgrade tar is an artifact for
-# compile-time inspection only: NAND remains disabled as in the vendor DTS, and
+# Experimental F680 profile. Device/Default supplies a RAM-boot initramfs
+# image using uImage-ramboot; NAND remains disabled as in the vendor DTS, and
 # the partition map and vendor flashing format are not validated.
 define Device/zte_zxhn-f680
   $(Device/Default)
