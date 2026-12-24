@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the experimental F680 OpenWrt profile and collect its image + DTB.
+# Build the experimental F680 OpenWrt profile and collect its images + DTB.
 # This deliberately does not package or flash the vendor upgrade format.
 set -eu
 cd "$(dirname "$0")/.."
@@ -17,6 +17,12 @@ grep -q 'Makefile.e2631' "$E2631_TREE/target/linux/sanechips/image/Makefile" ||
 grep -q '^CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-f680=y' "$E2631_TREE/.config" ||
 	die "F680 profile is not selected - re-run scripts/bootstrap.sh"
 command -v make >/dev/null 2>&1 || die "make is required"
+
+if ! grep -q '^CONFIG_TARGET_ROOTFS_INITRAMFS=y' "$E2631_TREE/.config"; then
+	say "enabling CONFIG_TARGET_ROOTFS_INITRAMFS"
+	printf '\nCONFIG_TARGET_ROOTFS_INITRAMFS=y\n' >> "$E2631_TREE/.config"
+	( cd "$E2631_TREE" && make defconfig >/dev/null )
+fi
 
 STAMP=$(date +%Y%m%d-%H%M%S)
 OUTD="$E2631_OUT/f680-build-$STAMP"
@@ -36,15 +42,19 @@ if [ "$rc" -ne 0 ]; then
 fi
 
 B="$E2631_TREE/bin/targets/sanechips/generic"
-IMAGE=$(find "$B" -maxdepth 1 -type f -iname '*f680*sysupgrade*.bin' -print -quit)
-[ -n "$IMAGE" ] || die "F680 sysupgrade image not found in $B"
+IMAGES=$(find "$B" -maxdepth 1 -type f \( -iname '*f680*.bin' -o -iname '*f680*uImage*' \))
+[ -n "$IMAGES" ] || die "no F680 images found in $B"
+
 DTB=$(find "$E2631_TREE/build_dir" -maxdepth 6 -type f \
 	\( -name 'f680-carrier.dtb' -o -name 'image-f680-carrier.dtb' \) \
 	-print -quit)
 [ -n "$DTB" ] || die "F680 DTB not found in $E2631_TREE/build_dir"
 
-cp "$IMAGE" "$OUTD/"
+for img in $IMAGES; do
+	cp "$img" "$OUTD/"
+	say "image: $OUTD/$(basename "$img")"
+done
 cp "$DTB" "$OUTD/f680-carrier.dtb"
-say "image: $OUTD/$(basename "$IMAGE")"
 say "dtb:   $OUTD/f680-carrier.dtb"
 say "Build output only; the F680 image is not bootable or safe to flash."
+
