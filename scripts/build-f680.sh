@@ -1,6 +1,6 @@
 #!/bin/bash
-# Build the experimental F680 OpenWrt profile and collect its images + DTB.
-# Optionally packs a flashable vendor/factory image if F680_TEMPLATE is provided.
+# Build the experimental F680 OpenWrt profile and collect its RAM (initramfs),
+# factory, and sysupgrade images + DTB.
 set -eu
 cd "$(dirname "$0")/.."
 . scripts/env.sh
@@ -18,7 +18,7 @@ grep -q '^CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-f680=y' "$E2631
 	die "F680 profile is not selected - re-run scripts/bootstrap.sh"
 command -v make >/dev/null 2>&1 || die "make is required"
 
-# Enable RAM (initramfs) image generation
+# Enable RAM (initramfs) image generation alongside factory & sysupgrade
 if ! grep -q '^CONFIG_TARGET_ROOTFS_INITRAMFS=y' "$E2631_TREE/.config"; then
 	say "enabling CONFIG_TARGET_ROOTFS_INITRAMFS for RAM boot image"
 	printf '\nCONFIG_TARGET_ROOTFS_INITRAMFS=y\n' >> "$E2631_TREE/.config"
@@ -71,22 +71,4 @@ for img in $IMAGES; do
 done
 cp "$DTB" "$OUTD/f680-carrier.dtb"
 say "dtb:   $OUTD/f680-carrier.dtb"
-
-# Extract sysupgrade payload (kernel + root) so it can be packed into a factory image
-SYSUPG=$(find "$OUTD" -maxdepth 1 -type f -iname '*f680*sysupgrade*.bin' -print -quit)
-if [ -n "$SYSUPG" ]; then
-	mkdir -p "$OUTD/payload"
-	tar -xf "$SYSUPG" -C "$OUTD/payload" 2>/dev/null || true
-fi
-
-# Pack vendor/factory image if an F680 official firmware header template is supplied
-if [ -n "${F680_TEMPLATE:-}" ] && [ -f "$F680_TEMPLATE" ] && command -v node >/dev/null 2>&1; then
-	FACTORY_OUT="$OUTD/f680-openwrt-factory-$STAMP.bin"
-	say "packing factory image with template $(basename "$F680_TEMPLATE")"
-	node host/release.mjs --dir "$OUTD" --template "$F680_TEMPLATE" --out "$FACTORY_OUT"
-	say "factory image: $FACTORY_OUT"
-else
-	say "skipping factory package (set F680_TEMPLATE=<path-to-f680-header.bin> to pack)"
-fi
-
-say "Build output only; test initramfs in RAM first before flashing."
+say "Done. Test *-initramfs-* in RAM via U-Boot before flashing *-factory.bin to mtd7/mtd8."
