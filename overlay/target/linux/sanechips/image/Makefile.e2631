@@ -16,6 +16,11 @@ define Device/zte_zxhn-e2631
   DEVICE_MODEL := ZXHN E2631
   DEVICE_DTS := zx279128s-zte-zxhn-e2631
   DEVICE_DTS_DIR := $(TOPDIR)/target/linux/sanechips/dts
+  # E2631's DT places RAM at 0x48000000 (memory@48000000); the kernel must be
+  # entered at base+0x8000. Set explicitly rather than relying on whatever
+  # default target/linux/sanechips/image/Makefile happens to carry - see the
+  # F680 stanza below for what silently inheriting the wrong one costs you.
+  KERNEL_LOADADDR := 0x48008000
   # The package pads the kernel region so the rootfs starts at slot +0x400000
   # and pads the rootfs so the version header block lands on +0x1400000, which
   # is where the board DTS says both are. +0x400000 is forced by cspboot, which
@@ -68,6 +73,14 @@ define Device/zte_zxhn-f680
   DEVICE_MODEL := ZXHN F680 (experimental)
   DEVICE_DTS := f680-carrier
   DEVICE_DTS_DIR := $(TOPDIR)/target/linux/sanechips/dts
+  # F680's DT places RAM at 0x40000000 (memory@40000000), NOT 0x48000000 like
+  # E2631. Without this line the device inherited whatever KERNEL_LOADADDR
+  # target/linux/sanechips/image/Makefile defaults to - which is E2631's
+  # 0x48008000 - and U-Boot reported "Load Address: 48008000" for a board
+  # whose RAM ends at 0x48000000: the kernel was told to load itself 32 KiB
+  # past the end of physical memory. Confirmed on hardware 2026-12-24: fixing
+  # this line is what took the boot from total silence past bootm's load step.
+  KERNEL_LOADADDR := 0x40008000
   KERNEL_SIZE := 4096k
   KERNEL := kernel-bin | append-dtb | uImage none | zte-slot-marker | \
 	check-size $$(KERNEL_SIZE)
