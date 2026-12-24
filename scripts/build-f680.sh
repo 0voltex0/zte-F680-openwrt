@@ -26,7 +26,7 @@ done
 	die "no base tree at $E2631_TREE - run: bash scripts/bootstrap.sh"
 [ -f "$E2631_TREE/.config" ] ||
 	die "no .config in $E2631_TREE - run: bash scripts/bootstrap.sh"
-grep -q 'Makefile.e2631' "$E2631_TREE/target/linux/sanechips/image/Makefile" ||
+grep -q 'Makefile.f680' "$E2631_TREE/target/linux/sanechips/image/Makefile" ||
 	die "overlay is not applied to $E2631_TREE - run: bash scripts/bootstrap.sh"
 grep -q '^CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-f680=y' "$E2631_TREE/.config" ||
 	die "F680 profile is not selected - re-run scripts/bootstrap.sh"
