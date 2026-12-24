@@ -26,8 +26,6 @@ jobs:
         run: make check
       - name: Bootstrap pinned OpenWrt base
         run: make bootstrap
-      - name: Apply F680 overlay
-        run: bash scripts/bootstrap.sh
       - name: Check board references against the base tree
         run: make check
       - name: Build F680 image and DTB
@@ -42,7 +40,7 @@ jobs:
             echo "Base commit: $(git -C "$E2631_TREE" rev-parse HEAD)"
             echo "Packages feed: $(git -C "$E2631_TREE/feeds/packages" rev-parse HEAD)"
             echo "LuCI feed: $(git -C "$E2631_TREE/feeds/luci" rev-parse HEAD)"
-            echo "Run: https://github.com"
+            echo "Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "Hardware tested: NO"
             echo "WARNING: experimental, not bootable, do not flash"
           } > "${output_dirs[0]}/SOURCE-INFO.txt"
