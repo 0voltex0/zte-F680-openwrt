@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the experimental F680 OpenWrt profile and collect its images + DTB.
-# This deliberately does not package or flash the vendor upgrade format.
+# Optionally packs a flashable vendor/factory image if F680_TEMPLATE is provided.
 set -eu
 cd "$(dirname "$0")/.."
 . scripts/env.sh
@@ -18,10 +18,25 @@ grep -q '^CONFIG_TARGET_DEVICE_sanechips_generic_DEVICE_zte_zxhn-f680=y' "$E2631
 	die "F680 profile is not selected - re-run scripts/bootstrap.sh"
 command -v make >/dev/null 2>&1 || die "make is required"
 
+# Enable RAM (initramfs) image generation
 if ! grep -q '^CONFIG_TARGET_ROOTFS_INITRAMFS=y' "$E2631_TREE/.config"; then
-	say "enabling CONFIG_TARGET_ROOTFS_INITRAMFS"
+	say "enabling CONFIG_TARGET_ROOTFS_INITRAMFS for RAM boot image"
 	printf '\nCONFIG_TARGET_ROOTFS_INITRAMFS=y\n' >> "$E2631_TREE/.config"
 	( cd "$E2631_TREE" && make defconfig >/dev/null )
+fi
+
+# Keep the ttyd 1.7.7 + libwebsockets 5.1 fix consistent with build.sh
+TTYD_FEED="$E2631_TREE/feeds/packages/utils/ttyd"
+TTYD_PATCH="$TTYD_FEED/patches/299-e2631-libwebsockets-5.1.patch"
+if [ -d "$TTYD_FEED" ]; then
+	if grep -Eq '^PKG_VERSION[[:space:]]*:=[[:space:]]*1\.7\.7$' "$TTYD_FEED/Makefile" &&
+	   ! grep -rEq --exclude='299-e2631-libwebsockets-5.1.patch' \
+		'^\+[[:space:]]*uv_run\(server->loop, UV_RUN_DEFAULT\);' "$TTYD_FEED/patches" 2>/dev/null; then
+		mkdir -p "$TTYD_FEED/patches"
+		cp "$E2631_KIT/scripts/patches/ttyd-libwebsockets-5.1.patch" "$TTYD_PATCH"
+	else
+		rm -f "$TTYD_PATCH"
+	fi
 fi
 
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -56,5 +71,22 @@ for img in $IMAGES; do
 done
 cp "$DTB" "$OUTD/f680-carrier.dtb"
 say "dtb:   $OUTD/f680-carrier.dtb"
-say "Build output only; the F680 image is not bootable or safe to flash."
 
+# Extract sysupgrade payload (kernel + root) so it can be packed into a factory image
+SYSUPG=$(find "$OUTD" -maxdepth 1 -type f -iname '*f680*sysupgrade*.bin' -print -quit)
+if [ -n "$SYSUPG" ]; then
+	mkdir -p "$OUTD/payload"
+	tar -xf "$SYSUPG" -C "$OUTD/payload" 2>/dev/null || true
+fi
+
+# Pack vendor/factory image if an F680 official firmware header template is supplied
+if [ -n "${F680_TEMPLATE:-}" ] && [ -f "$F680_TEMPLATE" ] && command -v node >/dev/null 2>&1; then
+	FACTORY_OUT="$OUTD/f680-openwrt-factory-$STAMP.bin"
+	say "packing factory image with template $(basename "$F680_TEMPLATE")"
+	node host/release.mjs --dir "$OUTD" --template "$F680_TEMPLATE" --out "$FACTORY_OUT"
+	say "factory image: $FACTORY_OUT"
+else
+	say "skipping factory package (set F680_TEMPLATE=<path-to-f680-header.bin> to pack)"
+fi
+
+say "Build output only; test initramfs in RAM first before flashing."
