@@ -401,11 +401,9 @@ return view.extend({
 		const storage_size = findStorageSize(procmtd, procpart);
 		let m, s, o, ss;
 
-		m = new form.JSONMap(mapdata, _('备份与升级'));
 		m.tabbed = true;
 		m.readonly = isReadonlyView;
 
-		s = m.section(form.NamedSection, 'actions', 'actions', '备份');
 
 
 		o = s.option(form.SectionValue, 'actions', form.NamedSection, 'actions', 'actions', _('Backup'), _('Click "Generate archive" to download a tar archive of the current configuration files.'));
@@ -456,7 +454,6 @@ return view.extend({
 		}
 
 
-		s = m.section(form.NamedSection, 'online', 'online', '升级');
 
 		o = s.option(form.SectionValue, 'actions', form.NamedSection, 'actions', 'actions', _('Flash new firmware image'),
 			has_sysupgrade
@@ -482,7 +479,6 @@ return view.extend({
 			};
 		})(s, this);
 
-		s = m.section(form.NamedSection, 'slots', 'slots', _('槽位管理'));
 		s.render = (function(sec, view) {
 			return function() {
 				return form.NamedSection.prototype.render.apply(sec, arguments)
@@ -530,42 +526,29 @@ return view.extend({
 			'class': 'btn cbi-button-action important',
 			'click': function(ev) {
 				ev.target.disabled = true;
-				document.getElementById('e2631-upd-log').textContent = '正在检查……';
 				return callE2631Check().then(function(log) {
-					document.getElementById('e2631-upd-log').textContent = log || '（无输出）';
 				}).catch(function(e) {
-					document.getElementById('e2631-upd-log').textContent = '检查失败：' + (e.message || e);
 				}).finally(function() { ev.target.disabled = false; });
 			}
-		}, '检查更新');
 
 		var runBtn = E('button', {
 			'class': 'btn cbi-button-negative important',
 			'click': function(ev) {
-				ui.showModal('在线升级', [
 					E('p', {},
-						'将下载最新版固件、校验后刷入 OpenWrt 所在槽位并重启（原厂系统不受影响）。' + '<br>' +
-						'升级不保留设置：需要保留配置请先在"备份"页生成并下载备份档案，升级后再上传恢复。'),
 					E('div', { 'class': 'right' }, [
-						E('button', { 'class': 'btn', 'click': ui.hideModal }, '取消'),
 						' ',
 						E('button', {
 							'class': 'btn cbi-button-negative important',
 							'click': function() {
-								ui.showModal('升级已开始', [
-									E('p', {}, '正在下载并刷写，进度见串口控制台；完成后设备自动重启，本页断开属正常。')
 								]);
 								callE2631Run('yes');
 							}
-						}, '开始升级')
 					])
 				]);
 			}
-		}, '一键升级到最新版');
 
 		var mirrorInput = E('input', {
 			'type': 'text', 'id': 'e2631-mirror',
-			'placeholder': 'https://ghproxy.example/（GitHub 直连慢时填写）',
 			'style': 'width:16em',
 			'value': (uci.get('e2631', 'upd', 'mirror') || '')
 		});
@@ -582,10 +565,8 @@ return view.extend({
 				return uci.save().then(function() {
 					ev.target.disabled = false;
 					document.getElementById('e2631-upd-log').textContent =
-						v ? '已保存下载加速：' + v : '已清除下载加速，恢复 GitHub 直连';
 				}).catch(function() { ev.target.disabled = false; });
 			}
-		}, '保存加速');
 
 		return E('div', { 'class': 'cbi-section' }, [
 			E('div', { 'style': 'display:flex;gap:.5em;flex-wrap:wrap;align-items:center;padding:.6em 0 0' }, [
@@ -596,7 +577,6 @@ return view.extend({
 				'style': 'white-space:pre-wrap;background:rgba(128,128,128,.1);padding:.5em;margin-top:.5em;font-size:small;min-height:2em'
 			}, ''),
 			E('p', { 'style': 'font-size:small' },
-				'升级只写 OpenWrt 所在槽位，原厂系统槽不会被触碰；升级失败自动回落原厂。命令行等价：e2631-upgrade run')
 		]);
 	},
 
@@ -606,21 +586,14 @@ return view.extend({
 		var switchBtn = E('button', {
 			'class': 'btn cbi-button-negative important',
 			'click': function(ev) {
-				ui.showModal('切回原厂系统', [
 					E('p', {},
-						'将把启动选择切到另一个槽（原厂系统）并重启。' + '<br>' +
-						'e2631-fwslot 会先校验目标槽的 CRC，校验不过不会切换。' + '<br>' +
-						'OpenWrt 所在槽不会被写入；之后可再次用原厂页面的 supgrade.html 刷回。'),
 					E('div', { 'class': 'right' }, [
-						E('button', { 'class': 'btn', 'click': ui.hideModal }, '取消'),
 						' ',
 						E('button', {
 							'class': 'btn cbi-button-negative important',
 							'click': function() {
-								ui.showModal('正在切换…', [ E('p', {}, 'e2631-fwslot switch 运行中，请稍候') ]);
 								callE2631Switch('yes').then(function(ret) {
 									var ok = ret && ret.ok;
-									ui.showModal(ok ? '切换成功，即将重启' : '切换失败', [
 										E('pre', { 'style': 'white-space:pre-wrap;font-size:small' },
 											(ret && ret.output) || JSON.stringify(ret)),
 										ok ? E('p', { 'id': 'e2631-count' }, '10') : E('div')
@@ -637,34 +610,23 @@ return view.extend({
 								}).catch(function(e) {
 									ui.hideModal();
 									ui.addNotification(null,
-										E('p', {}, '切换失败：' + (e.message || e)), 'error');
 								});
 							}
-						}, '确认切换并重启')
 					])
 				]);
 			}
-		}, '切回原厂系统…');
 
 		var tbl = E('table', { 'class': 'table' }, [
 			E('tr', { 'class': 'tr table-titles' }, [
-				E('th', { 'class': 'th' }, '槽位'),
-				E('th', { 'class': 'th' }, '版本 / 状态')
 			])
 		]);
 
 		callE2631Slots().then(function(d) {
 			(d && Array.isArray(d.slots) ? d.slots : []).forEach(function(sl) {
-				var name = '槽位 ' + sl.slot;
 				if (d.running == sl.slot)
-					name += ' — 运行中';
 				else if (d.next == sl.slot)
-					name += ' — 下次启动';
 				var desc = sl.valid
-					? (sl.version || '?') + (sl.build ? ' · 构建 ' + sl.build : '') + ' · 序号 ' + (sl.serial >>> 0)
-					: '无有效版本头';
 				if (sl.damage)
-					desc += ' · 损坏：' + sl.damage;
 				tbl.appendChild(E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td' }, name),
 					E('td', { 'class': 'td' }, desc)
@@ -672,12 +634,10 @@ return view.extend({
 			});
 		}).catch(function() {
 			tbl.appendChild(E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'colspan': 2 }, '读取失败：e2631-fwslot info')
 			]));
 		});
 
 		return E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, '固件槽位（A/B）'),
 			tbl,
 			E('div', { 'style': 'margin-top:1em' }, [ switchBtn ])
 		]);

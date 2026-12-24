@@ -1,5 +1,4 @@
 #!/bin/bash
-# Gate: NOTICE and the tree must agree in both directions (P1-6 验收 B).
 #   - every path NOTICE mentions exists in the tree;
 #   - every file that MUST be listed (third-party material) is mentioned.
 set -u

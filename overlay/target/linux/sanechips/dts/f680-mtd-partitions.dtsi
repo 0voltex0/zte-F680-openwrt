@@ -54,4 +54,9 @@ partitions {
 		label = "usercustom";
 		reg = <0x06a00000 0x00a00000>;
 	};
+
+   partition@7400000 {
+    	label = "rootfs";
+    	reg = <0x07400000 0x027e0000>;
+   };
 };

@@ -17,10 +17,10 @@ base tree (pinned commit)  ->  apply.sh overlay  ->  make world  ->  collect
 The seed selects an experimental F680 profile alongside E2631. Run
 `make build-f680` to build its OpenWrt sysupgrade image and collect
 `f680-carrier.dtb` under `out/f680-build-*`; the profile includes the MT7615e
-and MT7603e Wi-Fi driver packages. This only proves the image and kernel
-compile. NAND remains disabled in the supplied DTS, and the vendor flashing
-format, partition map and runtime hardware support are not validated. The
-output is **not bootable and must not be flashed**.
+and MT7603e Wi-Fi driver packages. It enables the NAND controller and includes
+the confirmed F680 partition map. This only proves the image and kernel compile;
+NAND operation, rootfs mounting, the vendor flashing format and runtime hardware
+support are not validated. The output is **experimental and must not be flashed**.
 
 To run this build on GitHub Actions, open **Actions → Build experimental F680
 image → Run workflow**. The workflow retains the image, DTB, checksums and
@@ -84,7 +84,6 @@ We have not found a copy of an uploaded package left behind on the box - the ven
 flasher is copied into `/var` during an upgrade (`docs/02-...md` section F), the firmware
 file itself was not located - and `e2631-fwslot info -j` prints a slot's header *fields*,
 not a package you can reuse. The format is fully decoded in
-`docs/01-情报汇总与事实核验-2026-10-13.md` section 2 - every field of four official
 packages verified by recomputing CRC1 and CRC2 - and `tools/make_fixture.mjs` synthesizes
 a self-consistent header from nothing so the slot tool is testable without any vendor
 binary. **What has not been tested** is whether the vendor web page accepts a package
