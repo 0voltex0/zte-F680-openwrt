@@ -106,8 +106,17 @@ if ! grep -q 'Makefile.e2631' "$IMG"; then
 fi
 grep -q 'Makefile.e2631' "$IMG" || { echo "failed to hook image/Makefile" >&2; exit 1; }
 
-# Force compressed zImage (uImage none) for F680 initramfs so the appended DTB
-# is preserved across .bss zeroing and the image fits cleanly in RAM.
+# F680 initramfs kernel: keep the mkimage wrapper uncompressed ("uImage none").
+# This is NOT the same thing as an uncompressed kernel: kernel-bin itself still
+# produces a self-decompressing zImage (compression controlled by
+# CONFIG_KERNEL_LZMA/_GZIP below, forced on a few lines down). "uImage none"
+# only says mkimage must not apply a SECOND, outer gzip/lzma pass on top of
+# that already-compressed zImage - double-compressing it gains nothing and,
+# on this board, corrupts the appended DTB: the outer decompressor's .bss
+# zeroing pass runs after append-dtb has placed the blob right behind the
+# kernel image, and a real outer compression type moves/overwrites that tail
+# before the kernel ever reads it. Do not change this to gzip/lzma without
+# re-verifying the appended DTB survives decompression on real hardware.
 MKE2631="$TREE/target/linux/sanechips/image/Makefile.e2631"
 if [ -f "$MKE2631" ]; then
 	sed -i '/^define Device\/zte_zxhn-f680/,/^endef/ s#KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage-ramboot#KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage none#' "$MKE2631"
@@ -170,6 +179,54 @@ printf '%s\n' "$LL_MARK" \
 	'CONFIG_DEBUG_UART_VIRT=0xf4405000' \
 	'CONFIG_EARLY_PRINTK=y' >> "$CFG"
 echo "kernel config: DEBUG_LL + earlyprintk enabled on UART0 (0x94405000)"
+
+# Force the kernel's own self-compression (kernel-bin's zImage stub) to LZMA
+# so what mkimage wraps with "none" above is still a genuinely compressed
+# image, not a plain vmlinux - LZMA gives the smallest image on ARM of the
+# built-in options, which matters here: this is TFTP'd by hand every test
+# cycle. This is orthogonal to the uImage wrapper setting above; do not
+# confuse the two if you ever touch either again.
+COMP_MARK='# F680: compress the kernel image itself (kernel-bin zImage stub) (see apply.sh)'
+sed -i -e "\|^$COMP_MARK\$|d" \
+	-e '/^CONFIG_KERNEL_GZIP=/d' -e '/^CONFIG_KERNEL_LZMA=/d' \
+	-e '/^CONFIG_KERNEL_LZO=/d' -e '/^CONFIG_KERNEL_XZ=/d' \
+	-e '/^CONFIG_KERNEL_ZSTD=/d' -e '/^CONFIG_KERNEL_UNCOMPRESSED=/d' "$CFG"
+printf '%s\n' "$COMP_MARK" \
+	'# CONFIG_KERNEL_GZIP is not set' \
+	'CONFIG_KERNEL_LZMA=y' \
+	'# CONFIG_KERNEL_UNCOMPRESSED is not set' >> "$CFG"
+echo "kernel config: kernel image self-compression forced to LZMA"
+
+# Debugging symbols to go with DEBUG_LL/earlyprintk and the lockup detectors
+# below: without these, a panic or a SysRq 'l' backtrace prints bare hex
+# addresses instead of function names, which is nearly useless for working
+# out WHERE a silent hang actually stopped. KALLSYMS_ALL keeps static-function
+# symbols too (most of this board's own driver code is static). FRAME_POINTER
+# makes ARM backtraces unwind correctly without relying on unwind tables that
+# may not exist for out-of-tree/vendored drivers.
+#
+# Costs real image size (a non-stripped build_dir vmlinux can double; the
+# final compressed kernel.bin grows more modestly, mostly from KALLSYMS'
+# symbol table) and a little boot time generating that table - acceptable
+# while this port is still silent/hanging and not yet something to ship in
+# a release build once it boots cleanly.
+DBGSYM_MARK='# F680: debug symbols for readable panics/backtraces (see apply.sh)'
+sed -i -e "\|^$DBGSYM_MARK\$|d" \
+	-e '/^CONFIG_DEBUG_KERNEL=/d' -e '/^CONFIG_DEBUG_INFO=/d' \
+	-e '/^CONFIG_DEBUG_INFO_NONE=/d' -e '/^CONFIG_DEBUG_INFO_DWARF4=/d' \
+	-e '/^CONFIG_KALLSYMS=/d' -e '/^CONFIG_KALLSYMS_ALL=/d' \
+	-e '/^CONFIG_FRAME_POINTER=/d' -e '/^CONFIG_DEBUG_FS=/d' \
+	-e '/^CONFIG_MAGIC_SYSRQ=/d' "$CFG"
+printf '%s\n' "$DBGSYM_MARK" \
+	'CONFIG_DEBUG_KERNEL=y' \
+	'# CONFIG_DEBUG_INFO_NONE is not set' \
+	'CONFIG_DEBUG_INFO=y' \
+	'CONFIG_KALLSYMS=y' \
+	'CONFIG_KALLSYMS_ALL=y' \
+	'CONFIG_FRAME_POINTER=y' \
+	'CONFIG_DEBUG_FS=y' \
+	'CONFIG_MAGIC_SYSRQ=y' >> "$CFG"
+echo "kernel config: debug symbols (KALLSYMS_ALL, FRAME_POINTER, DEBUG_INFO) on"
 
 DBG_MARK='# E2631: lockup instrumentation for the MT7916 bus hang (see apply.sh)'
 sed -i -e "\|^$DBG_MARK\$|d" -e '/^CONFIG_SOFTLOCKUP_DETECTOR=y$/d' \
@@ -267,6 +324,10 @@ assert "base patch creating zte/zx279128s.dtsi present" \
 assert "CONFIG_CMDLINE_FORCE written into the target config" grep -q '^CONFIG_CMDLINE_FORCE=y' "$CFG"
 assert "forced command line names a root device" grep -q '^CONFIG_CMDLINE=.*root=/dev/mtdblock' "$CFG"
 assert "DEBUG_LL enabled on UART0" grep -q '^CONFIG_DEBUG_LL=y' "$CFG"
+assert "kernel image self-compression set to LZMA" grep -q '^CONFIG_KERNEL_LZMA=y' "$CFG"
+assert "debug symbols (KALLSYMS_ALL) enabled" grep -q '^CONFIG_KALLSYMS_ALL=y' "$CFG"
+assert "F680 initramfs kernel wrapped with uImage none (no outer double-compression)" \
+	bash -c "test -f '$MKE2631' && sed -n '/^define Device\\/zte_zxhn-f680/,/^endef/p' '$MKE2631' | grep -q 'KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage none'"
 assert "mt7915e autoload removed from the mt76 package" \
 	bash -c "test -f '$MT76' && ! grep -q 'AutoProbe,mt7915e' '$MT76'"
 assert "VFP/NEON/Thumbee disabled in the target config" \
