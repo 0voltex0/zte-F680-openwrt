@@ -76,6 +76,20 @@ define Device/zte_zxhn-e2631
 endef
 TARGET_DEVICES += zte_zxhn-e2631
 
+# OPEN QUESTION, not yet root-caused (2026-12-25): a build log showed a file
+# named for zte_zxhn-e2631 built by mkimage with -a 0x40008000 - F680's
+# KERNEL_LOADADDR above is 0x48008000, so that's wrong if it really landed on
+# an E2631 output. Both KERNEL_LOADADDR assignments in this file use ":="
+# (immediate within the text of a "define...endef" body), but a define block
+# is only actually evaluated when something $(eval)s it, and WHEN each
+# device's eval happens relative to when its generated recipe's shell
+# commands actually run is controlled by this target's generic image.mk /
+# rules.mk machinery, not by this file. That means this may not be a bug in
+# Makefile.e2631 at all. Don't assume it's fixed by anything in this file;
+# check the next build's log for "0x40008000" appearing anywhere near an
+# e2631-named output before trusting either device's image (build-f680.sh
+# now greps for this automatically and warns if it finds it).
+
 # Experimental F680 compile profile with RAM (initramfs) and raw slot factory.bin.
 define Device/zte_zxhn-f680
   $(Device/Default)
