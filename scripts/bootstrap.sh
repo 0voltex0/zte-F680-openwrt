@@ -82,19 +82,39 @@ say "installing feed packages"
 say "seeding .config from seed/e2631.config"
 cp "$E2631_KIT/seed/e2631.config" "$E2631_TREE/.config"
 ( cd "$E2631_TREE" && make defconfig >/dev/null 2>&1 )
-# The first expansion can demote seed =y lines to =m: kconfig resolves the
-# bare fragment's dependency edges against defaults on that pass (measured
-# with the v1.9.1 plugin set: every baked =y came back =m, while the same =y
-# re-asserted on the expanded config survived).  Re-assert the seed's own
-# CONFIG lines over the expanded result and expand once more.
+# The first expansion can demote seed =y lines two different ways: to a plain
+# "CONFIG_X=m" line, or to the commented form "# CONFIG_X is not set" (which
+# has no "=" in it at all). kconfig resolves the bare fragment's dependency
+# edges against defaults on that pass (measured with the v1.9.1 plugin set:
+# every baked =y came back =m or the commented form, while the same =y
+# re-asserted on the expanded config survived).
+#
+# BUG FOUND 2026-12-25: the original version of this block only matched the
+# first form (split on "="), so a seed symbol demoted to the COMMENTED form
+# was silently never restored - its key never appears left of an "=" sign in
+# that line, so `a[1] in want` was never true for it. This is exactly how an
+# entire build ran with CONFIG_TARGET_DEVICE_..._zte_zxhn-f680 missing and
+# produced zero F680 output: the symbol likely demoted to "# ... is not set"
+# on the first defconfig pass, and the old awk let it stay that way. The
+# fixed version below recognizes both forms, and its END block additionally
+# re-appends any seed symbol that's entirely ABSENT from the expanded config
+# (not just demoted) - belt and suspenders, since "absent" and "demoted to
+# the comment form" are easy to conflate and both have bitten this script.
 awk -F= '
-	FILENAME ~ /seed/ { if ($0 ~ /^CONFIG_/) want[$1] = $0; next }
-	{
-		line = $0
-		split(line, a, "=")
-		if (a[1] in want) line = want[a[1]]
-		print line
+	FILENAME ~ /seed/ {
+		if ($0 ~ /^CONFIG_/) { split($0, a, "="); want[a[1]] = $0 }
+		next
 	}
+	{
+		line = $0; key = ""
+		if (line ~ /^CONFIG_/) { split(line, a, "="); key = a[1] }
+		else if (line ~ /^# CONFIG_.* is not set$/) {
+			key = line; sub(/^# /, "", key); sub(/ is not set$/, "", key)
+		}
+		if (key != "" && (key in want)) { print want[key]; seen[key] = 1 }
+		else print line
+	}
+	END { for (k in want) if (!(k in seen)) print want[k] }
 ' "$E2631_KIT/seed/e2631.config" "$E2631_TREE/.config" > "$E2631_TREE/.config.reseed"
 mv "$E2631_TREE/.config.reseed" "$E2631_TREE/.config"
 ( cd "$E2631_TREE" && make defconfig >/dev/null 2>&1 )
