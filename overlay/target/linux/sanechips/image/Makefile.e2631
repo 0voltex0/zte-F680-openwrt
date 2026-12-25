@@ -31,7 +31,17 @@ define Device/zte_zxhn-e2631
   # overlay: the kernel splits the erase blocks behind the squashfs off as
   # rootfs_data, and the header's checksum stops at the squashfs, so that tail
   # is the writable part.
-  KERNEL_SIZE := 4096k
+  #
+  # Raised from 4096k to 16384k 2026-12-24: a built kernel-6.18.55 image for
+  # this device is 14.7 MiB (uncompressed - kernel-bin here produces a raw
+  # objcopy'd binary, not a self-decompressing zImage, so this target has no
+  # smaller option right now). 4096k was silently 3.6x too small for every
+  # factory/sysupgrade build since the kernel grew past it; only the
+  # initramfs path (which skips check-size) had actually been test-built, so
+  # the failure went unnoticed. +0x400000 for cspboot's rootfs offset still
+  # holds at 16 MiB (16384k rounds the same way 4096k did); re-check this
+  # arithmetic again if KERNEL_SIZE or the kernel's actual size changes.
+  KERNEL_SIZE := 16384k
   KERNEL := kernel-bin | append-dtb | uImage none | zte-slot-marker | \
 	check-size $$(KERNEL_SIZE)
   KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage-ramboot
@@ -81,7 +91,9 @@ define Device/zte_zxhn-f680
   # past the end of physical memory. Confirmed on hardware 2026-12-24: fixing
   # this line is what took the boot from total silence past bootm's load step.
   KERNEL_LOADADDR := 0x40008000
-  KERNEL_SIZE := 4096k
+  # See the E2631 stanza's comment above: this was 4096k, 3.6x too small for
+  # the actual 14.7 MiB built kernel. Raised 2026-12-24.
+  KERNEL_SIZE := 16384k
   KERNEL := kernel-bin | append-dtb | uImage none | zte-slot-marker | \
 	check-size $$(KERNEL_SIZE)
   KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage none
@@ -89,7 +101,13 @@ define Device/zte_zxhn-f680
   DEVICE_PACKAGES := kmod-mt7615e kmod-mt7615-firmware kmod-mt7603 \
 	ubi-utils block-mount luci
   IMAGES := factory.bin sysupgrade.bin
-  IMAGE/factory.bin := append-kernel | pad-to 4096k | append-rootfs | pad-rootfs
+  # Must match KERNEL_SIZE above - this was still 4096k after KERNEL_SIZE was
+  # raised to 16384k, which would have truncated the kernel in factory.bin
+  # (or appended rootfs data over the tail of it) even after the check-size
+  # fix above. Caught 2026-12-24 while fixing the same stale 4096k elsewhere
+  # in this file - check for this pattern (a size appearing twice) elsewhere
+  # if KERNEL_SIZE ever changes again.
+  IMAGE/factory.bin := append-kernel | pad-to 16384k | append-rootfs | pad-rootfs
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
 endef
 TARGET_DEVICES += zte_zxhn-f680
