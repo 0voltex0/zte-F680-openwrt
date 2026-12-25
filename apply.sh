@@ -272,6 +272,14 @@ if [ -f "$TREE/target/linux/sanechips/patches-6.18/033-mtd-parsers-add-ZX279128S
 	echo "kernel config: slot-aware partition parser on"
 fi
 
+DTB_MARK='# F680: accept appended DTB on zImage boot (see apply.sh)'
+awk -v m="$DTB_MARK" '
+	$0 == m || $0 == "CONFIG_ARM_APPENDED_DTB=y" || $0 == "# CONFIG_ARM_APPENDED_DTB is not set" { next }
+	{ print }
+' "$CFG" > "$CFG.tmp" && mv "$CFG.tmp" "$CFG"
+printf '%s\n' "$DTB_MARK" 'CONFIG_ARM_APPENDED_DTB=y' >> "$CFG"
+echo "kernel config: appended DTB support enabled"
+
 PD="$TREE/target/linux/sanechips/patches-6.18"
 if [ -d "$PD" ] && [ -d "$TREE/.git" ]; then
 	orphan=
