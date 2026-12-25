@@ -1,4 +1,3 @@
-
 #!/bin/sh
 # Overlay the E2631 / F680 files onto a checked-out OpenWrt tree and wire them in.
 # Idempotent: re-running only refreshes the copies.
@@ -111,7 +110,7 @@ grep -q 'Makefile.e2631' "$IMG" || { echo "failed to hook image/Makefile" >&2; e
 # is preserved across .bss zeroing and the image fits cleanly in RAM.
 MKE2631="$TREE/target/linux/sanechips/image/Makefile.e2631"
 if [ -f "$MKE2631" ]; then
-	sed -i '/^define Device\/zte_zxhn-f680/,/^endef/ s|KERNEL_INITRAMFS := kernel-bin \| append-dtb \| uImage-ramboot|KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage none|' "$MKE2631"
+	sed -i '/^define Device\/zte_zxhn-f680/,/^endef/ s#KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage-ramboot#KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage none#' "$MKE2631"
 fi
 
 MT76="$TREE/package/kernel/mt76/Makefile"
