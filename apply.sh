@@ -1,5 +1,6 @@
+
 #!/bin/sh
-# Overlay the E2631 files onto a checked-out OpenWrt tree and wire them in.
+# Overlay the E2631 / F680 files onto a checked-out OpenWrt tree and wire them in.
 # Idempotent: re-running only refreshes the copies.
 #
 #   git clone --branch <base-branch> https://github.com/Zlion-Y/openwrt-sanechips-mirror openwrt
@@ -30,9 +31,6 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 	echo "        $E2631_BASE_REPO#$E2631_BASE_SHA." >&2
 	exit 1; }
 
-# Say which commit the tree is actually at, and refuse a mismatch: everything
-# below edits files by pattern, so a tree at another commit can apply cleanly
-# and still be wrong (P1-1: the old NOTE printed and carried on).
 if command -v git >/dev/null 2>&1 && [ -d "$TREE/.git" ]; then
 	at=$(git -C "$TREE" rev-parse HEAD 2>/dev/null || echo unknown)
 	if [ "$at" != "$BASE_SHA" ]; then
@@ -50,11 +48,6 @@ fi
 
 cp -r "$HERE/overlay/." "$TREE/"
 
-# cp -r only adds. A file deleted from overlay/ stays in a tree that was
-# applied before, so it still gets built into the image (that is exactly how
-# two abandoned Dosilicon SPI-NAND patches survived, and how zwzzrl's fork
-# shipped deleted wanport files in v1.4). overlay-removed.txt lists the paths
-# apply.sh must delete from the tree on every run.
 if [ -f "$HERE/overlay-removed.txt" ]; then
 	gone=0
 	while IFS= read -r f; do
@@ -70,9 +63,6 @@ fi
 
 mkdir -p "$TREE/tools"
 cp "$HERE/tools/mkfactory.mjs" "$TREE/tools/e2631-mkfactory.mjs"
-# The overlay is authored on a filesystem without exec bits; these have to be
-# runnable on the device, and rc.common refuses to enable a service script that
-# is not executable.
 for f in sbin/e2631-probe sbin/e2631-trial sbin/e2631-commit sbin/e2631-leds sbin/e2631-hb \
 	 sbin/e2631-linkspeed sbin/e2631-wifi-on sbin/e2631-wifi-ap sbin/e2631-fwstate \
 	 sbin/e2631-wifi-boot sbin/e2631-upgrade sbin/e2631-netune-apply \
@@ -86,55 +76,22 @@ for f in sbin/e2631-probe sbin/e2631-trial sbin/e2631-commit sbin/e2631-leds sbi
 	chmod +x "$TREE/target/linux/sanechips/base-files/$f"
 done
 
-# Same problem, one level deeper: rpcd execs the files in /usr/libexec/rpcd,
-# so a 0644 plugin is a page that shows an empty result and an rpcd log line
-# nobody reads (zwzzrl's v3 image was built exactly like that). Walk the
-# freshly copied package trees and set the bit; package/feeds/* are symlinks
-# into feeds/, and find does not follow them, so feeds stay untouched.
 plugins=$(find "$TREE/package" -type f -path '*/root/usr/libexec/rpcd/*' 2>/dev/null || true)
 if [ -n "$plugins" ]; then
 	echo "$plugins" | while read -r f; do chmod 0755 "$f"; done
 	echo "rpcd plugins made executable: $(echo "$plugins" | wc -l)"
 fi
 
-# /etc/config/* is 0644 in the image; an editor writing 0600 into the repo
-# would ship a config only root can read.
 for f in "$TREE/target/linux/sanechips/base-files/etc/config/"*; do
 	[ -f "$f" ] && chmod 0644 "$f"
 done
 
-# rc.d enablement deliberately ships NO "S95..." files: a Windows checkout of
-# this repository cannot hold symlinks (the file becomes regular text and rcS
-# would execute it), and rootfs.mk already auto-enables every init script that
-# carries a START= line - the mechanism the v1.2 services rely on.
-
-# Only two feeds matter for this board: packages (kmod-mt7915e, ttyd) and luci.
-# Cloning routing/telephony/video costs several minutes of every local build and
-# contributes nothing but unresolved-dependency warnings (bmx7) to the log.
-# feeds.conf is regenerated from the .default, so drop any stale copy.
 if [ -f "$TREE/feeds.conf.default" ]; then
 	sed -i -E 's@^src-git (routing|telephony|video) @#src-git \1 @' "$TREE/feeds.conf.default"
 	rm -f "$TREE/feeds.conf"
 fi
 
-# v1.3: Argon is vendored at overlay/package/luci/luci-theme-argon - the same
-# default theme as v1.0..v1.2, now shipped in-repo instead of cloned from a
-# third-party GitHub repository at apply time (that clone was this script's
-# only network fetch). Bootstrap stays selected as the fallback theme.
-
-# A dead mirror is worse than a slow one: OpenWrt's curl is started with
-# --connect-timeout but no transfer watchdog, so a host that accepts the
-# connection and then sends nothing (ftpmirror.gnu.org did exactly that here,
-# 0 bytes for 6 minutes, load 0.03) blocks the build forever instead of falling
-# through to the next entry. Two knobs, both supported upstream:
-#   CURL_OPTIONS            honoured verbatim by scripts/download.pl -> rotate
-#   E2631_GNU_MIRROR        put a fast GNU mirror at the head of "@GNU"
-# The mirror is opt-in because the CI runner is not on such a network.
 if [ -n "${E2631_GNU_MIRROR:-}" ] && [ -f "$TREE/scripts/projectsmirrors.json" ]; then
-	# It is already in the list, just last: download.pl only rotates when curl
-	# fails, so a stalled head entry costs the whole timeout chain per package.
-	# Move the chosen mirror to the front instead of appending a duplicate.
-	# Plain sed with a | delimiter - this file is /bin/sh, so no ${var//x/y}.
 	grep -q '"@GNU": \[' "$TREE/scripts/projectsmirrors.json" || {
 		echo "apply.sh: projectsmirrors.json has no '@GNU': [ to edit" >&2; exit 1; }
 	grep -q "$E2631_GNU_MIRROR" "$TREE/scripts/projectsmirrors.json" || {
@@ -146,18 +103,17 @@ fi
 
 IMG="$TREE/target/linux/sanechips/image/Makefile"
 if ! grep -q 'Makefile.e2631' "$IMG"; then
-	# Insert before BuildImage so the Device definition is seen by image.mk.
 	sed -i 's|^$(eval $(call BuildImage))$|include $(TOPDIR)/target/linux/sanechips/image/Makefile.e2631\n\n$(eval $(call BuildImage))|' "$IMG"
 fi
 grep -q 'Makefile.e2631' "$IMG" || { echo "failed to hook image/Makefile" >&2; exit 1; }
 
-# Take the MT7916 off kmodloader's autoload list. The package's AutoProbe entry
-# makes kmodloader load mt7915e during the boot phase, where the PCI core probes
-# the chip's two functions (14c3:7906 and the 14c3:790a ext-HIF) in parallel -
-# and the main function's hif2 handshake reads the other function's BAR, which
-# has been seen to wedge this SoC completely. /etc/init.d/e2631-wifi-eeprom
-# loads the module instead and binds the two functions one at a time, after the
-# calibration file the driver needs has been staged.
+# Force compressed zImage (uImage none) for F680 initramfs so the appended DTB
+# is preserved across .bss zeroing and the image fits cleanly in RAM.
+MKE2631="$TREE/target/linux/sanechips/image/Makefile.e2631"
+if [ -f "$MKE2631" ]; then
+	sed -i '/^define Device\/zte_zxhn-f680/,/^endef/ s|KERNEL_INITRAMFS := kernel-bin \| append-dtb \| uImage-ramboot|KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage none|' "$MKE2631"
+fi
+
 MT76="$TREE/package/kernel/mt76/Makefile"
 if [ -f "$MT76" ]; then
 	sed -i '/AUTOLOAD:=$(call AutoProbe,mt7915e)/d' "$MT76"
@@ -166,13 +122,6 @@ if [ -f "$MT76" ]; then
 	echo "mt7915e autoload removed: e2631-wifi-eeprom owns the load order"
 fi
 
-# The target inherits cortex-a9 hard-float defaults; this SoC has no VFP at all.
-# Turn the option off together with everything that depends on it: leaving
-# CONFIG_VFPv3=y with VFP unset makes the kernel's syncconfig restart and then
-# stop on an interactive prompt (that is what a "VFP ... [N/y/?] (NEW)" failure
-# in a CI log means). The names are matched case-insensitively and rewritten
-# with their own spelling, because the fragment writes CONFIG_VFPv3, not
-# CONFIG_VFPV3.
 CFG="$TREE/target/linux/sanechips/config-6.18"
 for opt in VFP VFPv3 NEON KERNEL_MODE_NEON ARM_THUMBEE; do
 	if sed -E -n "s|^CONFIG_(${opt})=y\$|# CONFIG_\\1 is not set|Ip" "$CFG" \
@@ -186,16 +135,6 @@ for opt in VFP VFPv3 NEON; do
 		echo "kernel config: $opt still enabled" >&2; exit 1; }
 done
 
-# The vendor U-Boot hands the kernel its own bootargs - on this board they are
-# "root=/dev/mtdblock8 rootfstype=jffs2 init=/bin/sh -c ..." (read from
-# /proc/cmdline of the running vendor system), which describes the vendor
-# partition table and would leave PID 1 as a shell. Compile in the command line
-# of our own table and ignore the bootloader's, the way the SR1010 port does.
-#
-# The mtdblock number is the row the "rootfs" label occupies in the board DTS,
-# counted from mtd0 because CONFIG_MTD_PARTITIONED_MASTER is off. Counted, not
-# remembered: a table edit that shifts the rows would otherwise bake a wrong
-# root= into the kernel and only show up on the device, after the flash.
 DTS="$TREE/target/linux/sanechips/dts/zx279128s-zte-zxhn-e2631.dts"
 ROOTDEV=$(awk '
 	/[[:space:]]partitions[[:space:]]*\{/ { p = 1 }
@@ -210,11 +149,6 @@ ROOTDEV=$(awk '
 	}' "$DTS")
 [ -n "$ROOTDEV" ] || { echo "no partition labelled rootfs in $DTS" >&2; exit 1; }
 
-# Written unconditionally, and our previous block removed first: apply.sh runs
-# against a working tree that may already have been patched, and a stale
-# CONFIG_CMDLINE in target/linux/sanechips/config-6.18 would otherwise survive
-# every later edit here (that is how a changed root= or a dropped earlycon would
-# silently keep the old value).
 CMD_MARK='# E2631: the vendor bootargs name the vendor layout, not ours (see apply.sh)'
 sed -i -e "\|^$CMD_MARK\$|d" -e '/^CONFIG_CMDLINE_BOOL=y$/d' -e '/^CONFIG_CMDLINE_FORCE=y$/d' \
 	-e '/^CONFIG_CMDLINE=/d' "$CFG"
@@ -224,19 +158,21 @@ printf '%s\n' "$CMD_MARK" \
 	'CONFIG_CMDLINE_FORCE=y' >> "$CFG"
 echo "kernel config: forced the OpenWrt command line, root on mtdblock$ROOTDEV, earlycon on"
 
-# The MT7916 takes the whole board down without ever printing a line: no console
-# output, no ARP, and only a power cycle brings it back. That is indistinguishable
-# from a dead CPU, so let the kernel speak for itself next time:
-#   SOFTLOCKUP_DETECTOR  a CPU spinning with preemption off gets reported
-#   DETECT_HUNG_TASK     a task blocked in one place for 25 s dumps its stack
-#   MAGIC_SYSRQ_SERIAL   SysRq over a plain serial line, no break needed, so 'w'
-#                        and 'l' can be typed at the console while it is stuck
+# Enable low-level PL011 UART0 (0x94405000) early printk for F680 serial bring-up
+LL_MARK='# F680: low-level UART0 debug output (see apply.sh)'
+sed -i -e "\|^$LL_MARK\$|d" \
+	-e '/^CONFIG_DEBUG_LL=/d' -e '/^CONFIG_DEBUG_LL_UART_PL01X=/d' \
+	-e '/^CONFIG_DEBUG_UART_PHYS=/d' -e '/^CONFIG_DEBUG_UART_VIRT=/d' \
+	-e '/^CONFIG_EARLY_PRINTK=/d' "$CFG"
+printf '%s\n' "$LL_MARK" \
+	'CONFIG_DEBUG_LL=y' \
+	'CONFIG_DEBUG_LL_UART_PL01X=y' \
+	'CONFIG_DEBUG_UART_PHYS=0x94405000' \
+	'CONFIG_DEBUG_UART_VIRT=0xf4405000' \
+	'CONFIG_EARLY_PRINTK=y' >> "$CFG"
+echo "kernel config: DEBUG_LL + earlyprintk enabled on UART0 (0x94405000)"
+
 DBG_MARK='# E2631: lockup instrumentation for the MT7916 bus hang (see apply.sh)'
-# The "# CONFIG_BOOTPARAM_HUNG_TASK_PANIC is not set" line is a comment, not a
-# CONFIG_* assignment, so it must be deleted explicitly too - without this the
-# block below appends one more copy on every apply run (zwzzrl measured 146
-# accumulated copies on their tree; harmless to Kconfig, but the tree stops
-# being reproducible).
 sed -i -e "\|^$DBG_MARK\$|d" -e '/^CONFIG_SOFTLOCKUP_DETECTOR=y$/d' \
 	-e '/^CONFIG_DETECT_HUNG_TASK=y$/d' -e '/^CONFIG_DEFAULT_HUNG_TASK_TIMEOUT=/d' \
 	-e '/^CONFIG_MAGIC_SYSRQ_SERIAL=y$/d' -e '/^CONFIG_PCIEPORTBUS=y$/d' \
@@ -251,10 +187,7 @@ printf '%s\n' "$DBG_MARK" \
 	'CONFIG_PCIEPORTBUS=y' \
 	'CONFIG_PCIEAER=y' >> "$CFG"
 echo "kernel config: softlockup + hung task + serial SysRq + PCIe port services/AER on"
-# The two detectors above do NOT come from our fragment: target/linux/generic
-# names them explicitly as "is not set", and the generic fragment wins over the
-# target one, so asking in sanechips/config-6.18 changes nothing. Flip them where
-# they are actually decided.
+
 GEN="$TREE/target/linux/generic/config-6.18"
 if [ -f "$GEN" ]; then
 	sed -i -e 's|^# CONFIG_SOFTLOCKUP_DETECTOR is not set$|CONFIG_SOFTLOCKUP_DETECTOR=y|' \
@@ -265,30 +198,17 @@ if [ -f "$GEN" ]; then
 		echo "generic config: could not turn the soft lockup detector on" >&2; exit 1; }
 	echo "generic config: soft lockup + hung task detectors on"
 fi
-# OPT-IN (default off): the FFE control plane is the vendor-scheme rebuild.
-# v1.6 shipped it by accident of branch state, and its own init aborted (the
-# proc name had a slash), so the proven ppe path did the work; switching it on
-# by default would put an unverified learn path under a test build.
-# Enable with E2631_FFE=1 when you want to test it on hardware.
+
 FFE_MARK="# E2631: FFE control plane (see apply.sh / ffe branch)"
-# awk, not sed: the marker carries regex characters, and a sed address built
-# from it silently deleted nothing (seven apply runs stacked seven copies).
 awk -v m="$FFE_MARK" '$0 != m && $0 != "CONFIG_ZX_FFE=y"' "$CFG" > "$CFG.tmp" && mv "$CFG.tmp" "$CFG"
 if [ "${E2631_FFE:-0}" = 1 ] && [ -f "$TREE/target/linux/sanechips/patches-6.18/034-zte-add-the-ZX279128S-FFE-control-plane.patch" ]; then
 	printf '%s\n' "$FFE_MARK" 'CONFIG_ZX_FFE=y' >> "$CFG"
 	echo "kernel config: FFE control plane ON (opt-in)"
 else
-	# Declare it off explicitly: the Kconfig entry exists (patch 034), and a
-	# symbol that appears in Kconfig but in no fragment is a NEW symbol that
-	# oldconfig stops and asks about - non-interactive builds die there.
-	printf '%s
-' "$FFE_MARK" '# CONFIG_ZX_FFE is not set' >> "$CFG"
+	printf '%s\n' "$FFE_MARK" '# CONFIG_ZX_FFE is not set' >> "$CFG"
 	echo "kernel config: FFE control plane off (E2631_FFE=1 to test it)"
 fi
 
-# The slot-aware partition parser (P0-3): the driver source ships in files/,
-# the kernel-build wiring ships as patch 033 (Kconfig + Makefile obj line);
-# what is pinned here is the symbol choice in the target config.
 ZXSP_MARK="# E2631: slot-aware partition parser (see apply.sh / P0-3)"
 if [ -f "$TREE/target/linux/sanechips/patches-6.18/033-mtd-parsers-add-ZX279128S-slot-partition-parser.patch" ]; then
 	awk -v m="$ZXSP_MARK" '$0 != m && $0 != "CONFIG_MTD_ZX279128S_SLOTPART=y"' "$CFG" > "$CFG.tmp" && mv "$CFG.tmp" "$CFG"
@@ -296,24 +216,6 @@ if [ -f "$TREE/target/linux/sanechips/patches-6.18/033-mtd-parsers-add-ZX279128S
 	echo "kernel config: slot-aware partition parser on"
 fi
 
-# The vendor kernel runs PCIe port services with AER enabled; without them a
-# poisoned TLP or an unread completion produces a silent bus stall instead of a
-# report, which is exactly the failure being chased here.
-#
-# /dev/mem is NOT reachable by editing fragments. The built kernel config
-# (out/gen1/config-6.18:2314) comes out as "# CONFIG_DEVMEM is not set" even though
-# generic/config-6.18:1494 and sanechips/config-6.18:147 both read CONFIG_DEVMEM=y and
-# nothing anywhere asks for n -- drivers/char/Kconfig:311 is a plain "bool / default y".
-# Why the request is dropped is still unexplained, so do not re-add a fragment edit on
-# the assumption that it will work. Read the MT7916's MT_TOP_MISC without a driver with
-# the probe module instead: build/wsl/build-regprobe.sh.
-
-# apply.sh copies; it does not sync. A patch or base-file edit that leaves
-# overlay/ therefore stays in the tree for ever and keeps being applied - that is
-# exactly how two abandoned Dosilicon SPI-NAND patches went on building into the
-# kernel after they were deleted from this repository. Anything in the tree's patch
-# series that is neither in the base commit nor in overlay/ is listed, not removed:
-# it may be somebody's own work, and deleting it is their call.
 PD="$TREE/target/linux/sanechips/patches-6.18"
 if [ -d "$PD" ] && [ -d "$TREE/.git" ]; then
 	orphan=
@@ -332,14 +234,10 @@ if [ -d "$PD" ] && [ -d "$TREE/.git" ]; then
 	fi
 fi
 
-# ---- structural assertions (P1-1): what this script promises, checked ----
-# Every promise the blocks above make is verified against the tree, and the
-# verdict lands in out/apply-report.txt. A silent wrong-tree apply is what
-# this whole script exists to prevent.
 REPORT=${E2631_APPLY_REPORT:-${E2631_OUT:-$TREE}/apply-report.txt}
 : > "$REPORT" 2>/dev/null || REPORT=/dev/null
 APPLY_FAILED=0
-assert() {	# assert <label> <command...>
+assert() {
 	local label=$1; shift
 	if "$@" >/dev/null 2>&1; then
 		echo "ok: $label" | tee -a "$REPORT"
@@ -348,7 +246,7 @@ assert() {	# assert <label> <command...>
 		APPLY_FAILED=1
 	fi
 }
-assert_one_line() {	# assert_one_line <label> <added-max> <deleted-max> <path>
+assert_one_line() {
 	local label=$1 amax=$2 dmax=$3 path=$4 a d ns
 	command -v git >/dev/null 2>&1 && [ -d "$TREE/.git" ] || return 0
 	ns=$(git -C "$TREE" diff --numstat -- "$path")
@@ -364,20 +262,24 @@ assert_one_line() {	# assert_one_line <label> <added-max> <deleted-max> <path>
 
 assert "image/Makefile includes Makefile.e2631" grep -q 'Makefile.e2631' "$IMG"
 assert "board dts present" test -f "$DTS"
+assert "f680 board dts present" test -f "$TREE/target/linux/sanechips/dts/f680-carrier.dts"
 assert "base patch creating zte/zx279128s.dtsi present" \
 	bash -c "ls '$TREE'/target/linux/sanechips/patches-6.18/026-* >/dev/null 2>&1"
 assert "CONFIG_CMDLINE_FORCE written into the target config" grep -q '^CONFIG_CMDLINE_FORCE=y' "$CFG"
 assert "forced command line names a root device" grep -q '^CONFIG_CMDLINE=.*root=/dev/mtdblock' "$CFG"
+assert "DEBUG_LL enabled on UART0" grep -q '^CONFIG_DEBUG_LL=y' "$CFG"
 assert "mt7915e autoload removed from the mt76 package" \
 	bash -c "test -f '$MT76' && ! grep -q 'AutoProbe,mt7915e' '$MT76'"
 assert "VFP/NEON/Thumbee disabled in the target config" \
-	bash -c "! grep -qiE '^CONFIG_(VFP|VFPv3|NEON|KERNEL_MODE_NEON|ARM_THUMBEE)=y\$' '$CFG'"
+	bash -c "! grep -qiE '^CONFIG_(VFP|VFPv3|NEON|KERNEL_MODE_NEON|ARM_THUMBEE)=y$' '$CFG'"
 assert "lockup detectors flipped in the generic config" grep -q '^CONFIG_SOFTLOCKUP_DETECTOR=y' "$GEN"
 assert "slot-aware partition parser wired (patch 033 + config)" \
-	bash -c "test -f '$TREE/target/linux/sanechips/patches-6.18/033-mtd-parsers-add-ZX279128S-slot-partition-parser.patch' && grep -q '^CONFIG_MTD_ZX279128S_SLOTPART=y\$' '$CFG'"
+	bash -c "test -f '$TREE/target/linux/sanechips/patches-6.18/033-mtd-parsers-add-ZX279128S-slot-partition-parser.patch' && grep -q '^CONFIG_MTD_ZX279128S_SLOTPART=y$' '$CFG'"
 assert "slot parser source present in files/" \
-assert "slotpart carries the partition of_node (nvmem cell -> gmac MACs)" 	grep -q 'out\[i\]\.of_node = parts\[i\]\.np;' 	"$TREE/target/linux/sanechips/files/drivers/mtd/parsers/zx279128s-slotpart.c"
 	test -f "$TREE/target/linux/sanechips/files/drivers/mtd/parsers/zx279128s-slotpart.c"
+assert "slotpart carries the partition of_node (nvmem cell -> gmac MACs)" \
+	grep -q 'out\[i\]\.of_node = parts\[i\]\.np;' \
+	"$TREE/target/linux/sanechips/files/drivers/mtd/parsers/zx279128s-slotpart.c"
 assert "FFE control plane source + wiring patch present" \
 	bash -c "test -f '$TREE/target/linux/sanechips/patches-6.18/034-zte-add-the-ZX279128S-FFE-control-plane.patch' && test -f '$TREE/target/linux/sanechips/files/drivers/net/ethernet/zte/zx279128s-ffe.c'"
 assert "overlay ppe.c carries the IPv6 trap fix" \
