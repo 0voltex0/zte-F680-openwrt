@@ -84,7 +84,7 @@ define Device/zte_zxhn-f680
   KERNEL_SIZE := 4096k
   KERNEL := kernel-bin | append-dtb | uImage none | zte-slot-marker | \
 	check-size $$(KERNEL_SIZE)
-  KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage-ramboot
+  KERNEL_INITRAMFS := kernel-bin | append-dtb | uImage none
   # OpenWrt packages the mt7603e.ko driver as kmod-mt7603.
   DEVICE_PACKAGES := kmod-mt7615e kmod-mt7615-firmware kmod-mt7603 \
 	ubi-utils block-mount luci
