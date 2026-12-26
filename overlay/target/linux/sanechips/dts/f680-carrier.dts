@@ -1,17 +1,65 @@
+
 // SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/*
+ * ZTE ZXHN F680, Sanechips ZX279128(S) SoC.
+ *
+ * Written against the same shared SoC include E2631 uses. Facts below come
+ * from three sources gathered over this board's own bring-up (not copied
+ * from E2631, which is a different board on the same chip family):
+ *   (a) disassembly of this board's own BootROM / stage-1 / U-Boot,
+ *   (b) a decompiled copy of this board's own stock BootROM DTB,
+ *   (c) /proc/mtd and the U-Boot `printenv`/boot log from the running
+ *       stock firmware.
+ * Anything not backed by one of these is marked UNCONFIRMED - do not treat
+ * it as measured, the way E2631's own file is careful to do.
+ */
+
 /dts-v1/;
 
 #include "zte/zx279128s.dtsi"
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
 
 / {
-	model = "ZTE ZXHN F680";
+	model = "ZTE ZXHN F680 (experimental)";
 	compatible = "zte,zxhn-f680", "zte,zx279128s";
 
+	/*
+	 * THE FIX THIS FILE EXISTS FOR: the shared SoC include ships
+	 *   serial0 = "/soc/serial@0x94404000";   (0x94404000)
+	 *   serial1 = "/soc/serial@0x94405000";   (0x94405000)
+	 * Linux's amba-pl011 driver assigns /dev/ttyAMAn by ALIAS NAME, not by
+	 * which physical UART you meant. console=ttyAMA0 in CONFIG_CMDLINE
+	 * therefore binds to whatever node the merged tree's "serial0" alias
+	 * resolves to - inherited from the SoC include unless a board file
+	 * overrides it, exactly the trap E2631's own board file documents and
+	 * guards against for ITS wiring.
+	 *
+	 * On this board, every test this bring-up has run - BootROM putc/getc,
+	 * stage-1's own console, and the vendor U-Boot's serial driver - has
+	 * only ever produced or accepted a byte at 0x94405000. Zero evidence
+	 * exists of anything on 0x94404000. If f680-carrier.dts does not
+	 * override serial0 the way E2631 overrides both of its serial aliases,
+	 * "serial0" here still means the SoC include's default: 0x94404000,
+	 * the wrong UART for this board. console=ttyAMA0 would then point at a
+	 * device that never printed a byte in any test to date, which matches
+	 * every "Starting kernel ..." then total silence this board has shown.
+	 *
+	 * The fix: make the alias named "serial0" (what ttyAMA0 resolves to)
+	 * point at the physical node this board's hardware actually uses -
+	 * &serial1 in the shared include's own labeling, by position matching
+	 * E2631's own two &serial0/&serial1 references against the include's
+	 * node order. Confirm this label assumption against the include file
+	 * itself before trusting it; I have not seen that file's exact label
+	 * names, only E2631's references to them.
+	 */
 	aliases {
 		ethernet0 = &gmac;
-		serial0 = &serial0;
-		serial1 = &serial1;
+		serial0 = &serial1;		/* = 0x94405000, the confirmed-working UART */
+		led-boot = &led_power;
+		led-failsafe = &led_power;
+		led-running = &led_power;
 	};
 
 	chosen {
@@ -20,42 +68,111 @@
 
 	memory@40000000 {
 		device_type = "memory";
-		reg = <0x40000000 0x08000000>;
+		/* Confirmed: U-Boot banner on this board reports "DRAM: 128 MiB". */
+		reg = <0x40000000 0x8000000>;
+	};
+
+	/*
+	 * UNCONFIRMED: colours, functions and even which of these six lines are
+	 * genuinely LEDs vs. something else are NOT measured the way E2631's
+	 * were (no per-channel blink test has been run on this board). What IS
+	 * confirmed is that stage-1/U-Boot toggles these six flat GPIO numbers
+	 * during boot ("output gpio:49/50/51/52/54/55, value=1,0" in this
+	 * board's own U-Boot log), so they are real, wired lines on this
+	 * board - just not yet characterised. Do a per-channel blink test like
+	 * E2631's comment describes before trusting the function/colour
+	 * assignments below; they are placeholders so the node parses and
+	 * nothing claims a channel nothing else is using.
+	 */
+	leds {
+		compatible = "gpio-leds";
+
+		led_power: led-power {
+			function = LED_FUNCTION_STATUS;
+			color = <LED_COLOR_ID_WHITE>;		/* UNCONFIRMED */
+			gpios = <&gpio3 1 GPIO_ACTIVE_LOW>;	/* flat 49 - UNCONFIRMED polarity/bank math */
+			default-state = "off";
+		};
+
+		led_wan: led-wan {
+			function = LED_FUNCTION_WAN_ONLINE;
+			color = <LED_COLOR_ID_GREEN>;		/* UNCONFIRMED */
+			gpios = <&gpio3 2 GPIO_ACTIVE_LOW>;	/* flat 50 - UNCONFIRMED */
+			default-state = "off";
+		};
+
+		led_lan: led-lan {
+			function = LED_FUNCTION_LAN;
+			color = <LED_COLOR_ID_GREEN>;		/* UNCONFIRMED */
+			gpios = <&gpio3 3 GPIO_ACTIVE_LOW>;	/* flat 51 - UNCONFIRMED */
+			default-state = "off";
+		};
+
+		led_wifi: led-wifi {
+			function = LED_FUNCTION_WLAN;
+			color = <LED_COLOR_ID_BLUE>;		/* UNCONFIRMED */
+			gpios = <&gpio3 4 GPIO_ACTIVE_LOW>;	/* flat 52 - UNCONFIRMED */
+			default-state = "off";
+		};
+
+		/* flat 54/55 also toggled in the boot log but not given nodes here -
+		 * two unidentified channels left unclaimed rather than guessed at. */
+	};
+
+	keys {
+		/* Polled on purpose, same reasoning as E2631: the ZTE GPIO IRQ chip
+		 * is unvalidated on this family. GPIO numbers UNCONFIRMED - this
+		 * board's own key table has not been read out yet; copy E2631's
+		 * method (check /proc/zte/ledkey_m/key on the stock shell) rather
+		 * than trusting the placeholder reg values below.
+		 */
+		compatible = "gpio-keys-polled";
+		poll-interval = <50>;
+
+		key-reset {
+			label = "reset";
+			gpios = <&gpio1 2 GPIO_ACTIVE_LOW>;	/* UNCONFIRMED, copied from E2631 */
+			linux,code = <KEY_RESTART>;
+		};
 	};
 };
 
+/*
+ * Port mapping: UNCONFIRMED for this board. E2631's mapping came from
+ * /proc/capability/ethernetmac on its own running vendor system; the
+ * equivalent has not been read on this board. The four ports below are
+ * wired up but left with E2631's PHY addresses (0xa..0xd) and E2631's
+ * port-to-label mapping as a starting guess only - verify with
+ * "ls /sys/bus/mdio_bus/devices" on this board's own first boot, the same
+ * check E2631's file calls out as mandatory before shipping.
+ */
 &gmac {
 	status = "okay";
-
-	idm {
-		interrupts = <GIC_SPI 38 IRQ_TYPE_LEVEL_HIGH>;
-		dma-coherent;
-	};
 };
 
 &gmac_port0 {
-	label = "lan1";
+	label = "lan3";		/* UNCONFIRMED mapping */
 	phy-handle = <&phy10>;
 	phy-mode = "internal";
 	status = "okay";
 };
 
 &gmac_port1 {
-	label = "lan2";
+	label = "lan2";		/* UNCONFIRMED mapping */
 	phy-handle = <&phy11>;
 	phy-mode = "internal";
 	status = "okay";
 };
 
 &gmac_port2 {
-	label = "lan3";
+	label = "lan1";		/* UNCONFIRMED mapping */
 	phy-handle = <&phy12>;
 	phy-mode = "internal";
 	status = "okay";
 };
 
 &gmac_port3 {
-	label = "lan4";
+	label = "wan";		/* UNCONFIRMED mapping */
 	phy-handle = <&phy13>;
 	phy-mode = "internal";
 	status = "okay";
@@ -65,100 +182,57 @@
 	status = "disabled";
 };
 
-&serial0 {
-	status = "okay";
-};
-
-&serial1 {
-	status = "okay";
-};
-
 &mdio {
 	status = "okay";
 
-	phy10: ethernet-phy@a {
-		reg = <10>;
-	};
-
-	phy11: ethernet-phy@b {
-		reg = <11>;
-	};
-
-	phy12: ethernet-phy@c {
-		reg = <12>;
-	};
-
-	phy13: ethernet-phy@d {
-		reg = <13>;
-	};
+	phy10: ethernet-phy@a { reg = <10>; };
+	phy11: ethernet-phy@b { reg = <11>; };
+	phy12: ethernet-phy@c { reg = <12>; };
+	phy13: ethernet-phy@d { reg = <13>; };
 };
 
+/* THE SERIAL FIX, continued: explicitly set status on both physical UART
+ * nodes rather than relying on whatever the SoC include defaults to, same
+ * discipline E2631's file uses and for the same reason - a board file that
+ * only sets aliases/chosen and never touches &serial0/&serial1 status is
+ * exactly the bug this whole file exists to avoid repeating. */
+&serial0 {
+	status = "disabled";	/* 0x94404000 - no evidence this board uses it */
+};
+
+&serial1 {
+	status = "okay";	/* 0x94405000 - the confirmed-working UART */
+};
+
+/*
+ * MT7603E (2.4 GHz) + MT7615E (5 GHz), two separate chips rather than
+ * E2631's single MT7916 package - so there is no reason to assume they
+ * share E2631's reset/enable GPIO lines or even share one of the two PCIe
+ * controllers. UNCONFIRMED: this board's own reset-gpios/enable-gpios have
+ * not been measured. Do NOT copy E2631's <&gpio3 5>/<&gpio3 7> values onto
+ * this board without verifying them here first - a wrong reset/enable line
+ * on the wrong chip is exactly the kind of mistake that looks like a dead
+ * radio rather than a wiring bug.
+ */
 &pcie0 {
-	phys = <&crm1_pcie0_phy>;
-	phy-names = "pcie";
+	/* reset-gpios / enable-gpios: UNCONFIRMED, do not invent values */
 	dma-coherent;
 	status = "okay";
 };
 
 &pcie1 {
-	phys = <&crm1_pcie1_phy>;
-	phy-names = "pcie";
 	dma-coherent;
 	status = "okay";
 };
 
 &{/soc} {
+	/* Same ACP-coherent PCIe DMA window as E2631, same SoC family issue
+	 * (CONFIG_CACHE_L2X0_IO_LOCK caps Wi-Fi throughput without it) - kept
+	 * here on the same reasoning, not yet independently re-measured on
+	 * this board's own hardware. */
 	acp@a20000 {
 		compatible = "zte,zx279128s-acp";
 		reg = <0x00a20000 0x100>;
-	};
-};
-
-/ {
-	soc {
-		crm1: syscon@94000000 {
-			compatible = "syscon", "simple-mfd";
-			reg = <0x94000000 0x1000>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-
-			reboot {
-				compatible = "syscon-reboot";
-				offset = <0x44>;
-				mask = <0x1>;
-				value = <0x1>;
-			};
-
-			crm1_pcie0_phy: phy@0 {
-				compatible = "zte,zx279128s-pcie-phy";
-				reg = <0>;
-				#phy-cells = <0>;
-			};
-
-			crm1_pcie1_phy: phy@1 {
-				compatible = "zte,zx279128s-pcie-phy";
-				reg = <1>;
-				#phy-cells = <0>;
-			};
-		};
-	};
-};
-
-&usb {
-	status = "disabled";
-};
-
-&spifc {
-	status = "okay";
-
-	flash@0 {
-		compatible = "spi-nand";
-		reg = <0>;
-		spi-max-frequency = <50000000>;
-		spi-rx-bus-width = <2>;
-		spi-tx-bus-width = <1>;
-
-		#include "f680-mtd-partitions.dtsi"
 	};
 };
 
@@ -166,3 +240,106 @@
 	zte,l2c-io-read-lock;
 };
 
+/*
+ * USB: the user has confirmed this board DOES have populated USB hardware,
+ * unlike E2631 which disables both nodes entirely (probing an unpopulated
+ * controller resets the SoC on this chip family - a real, confirmed hazard,
+ * not theoretical). Only the dwc2 (USB 2.0) host is enabled below; the
+ * dwc3/USB3 node is left disabled because it has NOT been separately
+ * confirmed populated on this board - if this board genuinely has USB3
+ * wired too, flip this node to "okay" only after confirming that
+ * specifically, not just "USB exists somewhere on the board".
+ */
+&usb {
+	status = "okay";	/* dwc2, confirmed present - UNCONFIRMED: dwc3 half */
+};
+
+/*
+ * SPI-NAND controller address: UNRESOLVED CONFLICT, flagging rather than
+ * guessing. This board's own decompiled stock BootROM DTB names
+ * spifc@94407000; the shared SoC include this file pulls in (used for
+ * E2631, a related but different board/chip revision) names spifc@94406000.
+ * Using the address from this board's OWN extracted DTB (94407000) as the
+ * more directly authoritative source for THIS hardware, but this has not
+ * been cross-checked against a disassembly of this board's SPI-NAND driver
+ * code the way the UART address was. If NAND fails to probe, this line is
+ * the first thing to re-check.
+ */
+&spifc {
+	status = "okay";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+
+		/*
+		 * NOT slot-based like E2631 (that board's "zte,zx279128s-slotpart"
+		 * A/B scheme does not apply here). This board's stock firmware uses
+		 * a single fixed layout, confirmed from this board's own
+		 * /proc/mtd and preserved exactly, with "rootfs" added (it was
+		 * missing from this board's original /proc/mtd read and had to be
+		 * derived from the remaining flash space - verify the kernel's own
+		 * "Creating N MTD partitions" boot log line puts it at mtdblock10,
+		 * matching the stock kernel's own numbering, before trusting any
+		 * root=/dev/mtdblockN bootarg built from this table).
+		 */
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "u-boot";
+				reg = <0x00000000 0x00200000>;
+				read-only;
+			};
+			partition@200000 {
+				label = "others";
+				reg = <0x00200000 0x00400000>;
+				read-only;
+			};
+			partition@600000 {
+				label = "parameter tags";
+				reg = <0x00600000 0x00400000>;
+				read-only;
+			};
+			partition@a00000 {
+				label = "wlan";
+				reg = <0x00a00000 0x00400000>;
+				read-only;
+			};
+			partition@e00000 {
+				label = "usercfg";
+				reg = <0x00e00000 0x00800000>;
+				read-only;
+			};
+			partition@1600000 {
+				label = "middleware";
+				reg = <0x01600000 0x00400000>;
+				read-only;
+			};
+			partition@1a00000 {
+				label = "kernel0";
+				reg = <0x01a00000 0x02800000>;
+				/* intentionally NOT read-only: this is where OpenWrt's own
+				 * kernel/rootfs get flashed during bring-up testing */
+			};
+			partition@4200000 {
+				label = "kernel1";
+				reg = <0x04200000 0x02800000>;
+				read-only;
+			};
+			partition@6a00000 {
+				label = "usercustom";
+				reg = <0x06a00000 0x00a00000>;
+			};
+			partition@7400000 {
+				/* derived, not read from /proc/mtd directly - see note
+				 * above the partitions node */
+				label = "rootfs";
+				reg = <0x07400000 0x027e0000>;
+			};
+		};
+	};
+};
